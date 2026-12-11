@@ -1,9 +1,346 @@
-﻿<Application x:Class="PlusOne.App"
+<Application x:Class="PlusOne.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:PlusOne"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-         
+        <ResourceDictionary>
+            <!-- Exact Color Palette -->
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#E7E2DC"/>
+            <DrawingBrush x:Key="PageFillBrush">
+                <DrawingBrush.Drawing>
+                    <DrawingGroup>
+                        <GeometryDrawing Brush="#FFFFFF">
+                            <GeometryDrawing.Geometry>
+                                <RectangleGeometry Rect="0,0,1,1"/>
+                            </GeometryDrawing.Geometry>
+                        </GeometryDrawing>
+                        <GeometryDrawing Brush="#EAE5DF">
+                            <GeometryDrawing.Geometry>
+                                <RectangleGeometry Rect="0,0,1,1"/>
+                            </GeometryDrawing.Geometry>
+                        </GeometryDrawing>
+                        <GeometryDrawing Brush="#EAE5DF">
+                            <GeometryDrawing.Geometry>
+                                <RectangleGeometry Rect="0,0,1,1"/>
+                            </GeometryDrawing.Geometry>
+                        </GeometryDrawing>
+                    </DrawingGroup>
+                </DrawingBrush.Drawing>
+            </DrawingBrush>
+            <SolidColorBrush x:Key="CardBackgroundBrush" Color="#F5F2ED"/>
+            <SolidColorBrush x:Key="CardBorderBrush" Color="#D6D1CA"/>
+            <SolidColorBrush x:Key="InsetSurfaceBrush" Color="#EFECE6"/>
+            <SolidColorBrush x:Key="InsetSurfaceHoverBrush" Color="#E7E2DC"/>
+            <SolidColorBrush x:Key="InsetBorderBrush" Color="#D6D1CA"/>
+            <SolidColorBrush x:Key="WaveMiddleBrush" Color="#EAE5DF"/>
+            <SolidColorBrush x:Key="WaveDeepBrush" Color="#DED9D3"/>
+            <SolidColorBrush x:Key="OuterBadgeRingBrush" Color="#E7E2DC"/>
+            <SolidColorBrush x:Key="DividerBrush" Color="#D6D1CA"/>
+
+            <SolidColorBrush x:Key="PrimaryDarkBrush" Color="#1A1A1A"/>
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1A1A1A"/>
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="#55514B"/>
+            <SolidColorBrush x:Key="TextSlotMutedBrush" Color="#55514B"/>
+            <SolidColorBrush x:Key="MutedOutlineBrush" Color="#7A7772"/>
+            <SolidColorBrush x:Key="TextOnDarkBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="SubtleHighlightBrush" Color="#FFFFFF" Opacity="0.002"/>
+
+            <!-- Shared Navigation Icon Geometries -->
+            <Geometry x:Key="HomeIconGeometry">M10,20 V14 H14 V20 H19 V12 H22 L12,3 L2,12 H5 V20 Z</Geometry>
+            <Geometry x:Key="GearIconGeometry">F0 M19.14,12.94 C19.18,12.64 19.2,12.33 19.2,12 C19.2,11.67 19.18,11.36 19.14,11.06 L21.17,9.47 C21.35,9.33 21.4,9.07 21.28,8.86 L19.36,5.54 C19.24,5.33 18.99,5.26 18.77,5.34 L16.38,6.3 C15.88,5.92 15.35,5.6 14.77,5.36 L14.41,2.81 C14.37,2.57 14.17,2.4 13.92,2.4 H10.08 C9.83,2.4 9.63,2.57 9.59,2.81 L9.23,5.36 C8.65,5.6 8.12,5.92 7.62,6.3 L5.23,5.34 C5.01,5.26 4.76,5.33 4.64,5.54 L2.72,8.86 C2.6,9.07 2.65,9.33 2.83,9.47 L4.86,11.06 C4.82,11.36 4.8,11.68 4.8,12 C4.8,12.32 4.82,12.64 4.86,12.94 L2.83,14.53 C2.65,14.67 2.6,14.93 2.72,15.14 L4.64,18.46 C4.76,18.67 5.01,18.74 5.23,18.66 L7.62,17.7 C8.12,18.08 8.65,18.4 9.23,18.64 L9.59,21.19 C9.63,21.43 9.83,21.6 10.08,21.6 H13.92 C14.17,21.6 14.37,21.43 14.41,21.19 L14.77,18.64 C15.35,18.4 15.88,18.08 16.38,17.7 L18.77,18.66 C18.99,18.74 19.24,18.67 19.36,18.46 L21.28,15.14 C21.4,14.93 21.35,14.67 21.17,14.53 L19.14,12.94 Z M12,15.6 C10.01,15.6 8.4,13.99 8.4,12 C8.4,10.01 10.01,8.4 12,8.4 C13.99,8.4 15.6,10.01 15.6,12 C15.6,13.99 13.99,15.6 12,15.6 Z</Geometry>
+            <Geometry x:Key="ContactIconGeometry">F0 M20,4 H4 C2.9,4 2,4.9 2,6 V18 C2,19.1 2.9,20 4,20 H20 C21.1,20 22,19.1 22,18 V6 C22,4.9 21.1,4 20,4 Z M20,8 L12,13 L4,8 V6 L12,11 L20,6 V8 Z</Geometry>
+            <Geometry x:Key="MonitorIconGeometry">M4,4 H20 C21.1,4 22,4.9 22,6 V15 C22,16.1 21.1,17 20,17 H4 C2.9,17 2,16.1 2,15 V6 C2,4.9 2.9,4 4,4 Z M8,21 H16 M12,17 V21</Geometry>
+            <Geometry x:Key="TrashIconGeometry">M3,6 H21 M8,6 V4 C8,3.45 8.45,3 9,3 H15 C15.55,3 16,3.45 16,4 V6 M19,6 V19 C19,20.1 18.1,21 17,21 H7 C5.9,21 5,20.1 5,19 V6 M10,11 V17 M14,11 V17</Geometry>
+            <Geometry x:Key="VolumeIconGeometry">M11,5 L6,9 H2 V15 H6 L11,19 V5 Z M15.54,8.46 C16.48,9.4 17,10.67 17,12 C17,13.33 16.48,14.6 15.54,15.54</Geometry>
+            <Geometry x:Key="MuteIconGeometry">M11,5 L6,9 H2 V15 H6 L11,19 V5 Z M22,9 L16,15 M16,9 L22,15</Geometry>
+            <Geometry x:Key="SyncIconGeometry">M21,12 C21,16.97 16.97,21 12,21 C8.96,21 6.27,19.49 4.64,17.18 M3,12 C3,7.03 7.03,3 12,3 C15.04,3 17.73,4.51 19.36,6.82 M19,3 V7 H15 M5,21 V17 H9</Geometry>
+
+            <!-- Soft Ambient Card Shadow -->
+            <DropShadowEffect x:Key="CardShadowEffect"
+                              Color="#1A1A1A"
+                              BlurRadius="20"
+                              ShadowDepth="3"
+                              Direction="270"
+                              Opacity="0.08"/>
+
+            <DropShadowEffect x:Key="PillShadowEffect"
+                              Color="#1A1A1A"
+                              BlurRadius="16"
+                              ShadowDepth="3"
+                              Direction="270"
+                              Opacity="0.09"/>
+
+            <!-- Primary Dark Pill Button Style -->
+            <Style x:Key="DarkPillButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{StaticResource PrimaryDarkBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextOnDarkBrush}"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="FontWeight" Value="Medium"/>
+                <Setter Property="Padding" Value="20,10"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="RootBorder"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="21"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="RootBorder" Property="Opacity" Value="0.88"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="RootBorder" Property="Opacity" Value="0.78"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Top-Right Circular Icon Button Style -->
+            <Style x:Key="CircularSurfaceButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="44"/>
+                <Setter Property="Height" Value="44"/>
+                <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Foreground" Value="{StaticResource PrimaryDarkBrush}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Effect" Value="{StaticResource PillShadowEffect}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="CircleBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="22"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="CircleBorder" Property="Background" Value="{StaticResource InsetSurfaceBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="CircleBorder" Property="Background" Value="{StaticResource InsetSurfaceHoverBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Dynamic Island Navigation Tab Style -->
+            <Style x:Key="DynamicIslandTabStyle" TargetType="RadioButton">
+                <Setter Property="Background" Value="{StaticResource SubtleHighlightBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource CardBorderBrush}"/>
+                <Setter Property="FontSize" Value="13"/>
+                <Setter Property="FontWeight" Value="Medium"/>
+                <Setter Property="Padding" Value="18,8"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="PillBorder"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="19"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="PillBorder" Property="Background" Value="{StaticResource CardBackgroundBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsChecked" Value="False"/>
+                                        <Condition Property="IsMouseOver" Value="True"/>
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="PillBorder" Property="Background" Value="{StaticResource TextSecondaryBrush}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextOnDarkBrush}"/>
+                                </MultiTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Connected Device Slot Button Style -->
+            <Style x:Key="DeviceSlotButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{StaticResource InsetSurfaceBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource InsetBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Height" Value="86"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="SlotBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="14"
+                                    Padding="12"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="SlotBorder" Property="Background" Value="{StaticResource InsetSurfaceHoverBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="SlotBorder" Property="Opacity" Value="0.85"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Outline Pill Button Style (e.g. Remove, Manage Devices) -->
+            <Style x:Key="OutlinePillButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="FontWeight" Value="Medium"/>
+                <Setter Property="Padding" Value="14,6"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="RootBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="18"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="RootBorder" Property="Background" Value="{StaticResource InsetSurfaceBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="RootBorder" Property="Background" Value="{StaticResource InsetSurfaceHoverBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Small Circular Icon Button Style -->
+            <Style x:Key="SmallCircleIconButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="34"/>
+                <Setter Property="Height" Value="34"/>
+                <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Foreground" Value="{StaticResource PrimaryDarkBrush}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="CircleBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="19"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="CircleBorder" Property="Background" Value="{StaticResource InsetSurfaceHoverBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="CircleBorder" Property="Opacity" Value="0.82"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Custom Minimalist Volume Slider Style -->
+            <Style x:Key="VolumeSliderStyle" TargetType="Slider">
+                <Setter Property="Minimum" Value="0"/>
+                <Setter Property="Maximum" Value="100"/>
+                <Setter Property="IsMoveToPointEnabled" Value="True"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Slider">
+                            <Grid VerticalAlignment="Center" Height="20">
+                                <Track x:Name="PART_Track">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False">
+                                            <RepeatButton.Template>
+                                                <ControlTemplate TargetType="RepeatButton">
+                                                    <Border Height="4"
+                                                            CornerRadius="2"
+                                                            Background="{StaticResource PrimaryDarkBrush}"
+                                                            VerticalAlignment="Center"/>
+                                                </ControlTemplate>
+                                            </RepeatButton.Template>
+                                        </RepeatButton>
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False">
+                                            <RepeatButton.Template>
+                                                <ControlTemplate TargetType="RepeatButton">
+                                                    <Border Height="4"
+                                                            CornerRadius="2"
+                                                            Background="{StaticResource CardBorderBrush}"
+                                                            VerticalAlignment="Center"/>
+                                                </ControlTemplate>
+                                            </RepeatButton.Template>
+                                        </RepeatButton>
+                                    </Track.IncreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb Focusable="False">
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Ellipse Width="14"
+                                                             Height="14"
+                                                             Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                </Track>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>
