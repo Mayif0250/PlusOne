@@ -68,6 +68,14 @@ public partial class MainWindow : Window
     private WindowState _preFullscreenWindowState = WindowState.Normal;
     private readonly DispatcherTimer _fullscreenHudTimer;
 
+    private IReadOnlyList<VideoFileItem> _allFolderVideos = Array.Empty<VideoFileItem>();
+    private VideoFileItem? _currentVideo;
+    private bool _isLoopEnabled;
+    private bool _showRemainingTime;
+    private bool _isSyncingMasterVolume;
+    private long _lastMediaLengthMs;
+    private long _lastMediaTimeMs;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -615,6 +623,105 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OpenFileButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Open Video File",
+            Filter = "Video Files|*.mp4;*.mkv;*.avi;*.mov;*.webm;*.wmv;*.m4v;*.flv|All Files|*.*",
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FileName))
+        {
+            _ = OpenVideoFilePathAsync(dialog.FileName);
+        }
+    }
+
+    private void HomeTopCard_DragOver(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
+            e.Data.GetData(DataFormats.FileDrop) is string[] paths &&
+            paths.Length > 0 &&
+            (Directory.Exists(paths[0]) || IsSupportedVideoFile(paths[0])))
+        {
+            e.Effects = DragDropEffects.Copy;
+        }
+        else
+        {
+            e.Effects = DragDropEffects.None;
+        }
+        e.Handled = true;
+    }
+
+    private void HomeTopCard_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) ||
+            e.Data.GetData(DataFormats.FileDrop) is not string[] paths ||
+            paths.Length == 0)
+        {
+            return;
+        }
+
+        string dropped = paths[0];
+        if (Directory.Exists(dropped))
+        {
+            LoadVideoFolder(dropped, saveToSettings: true);
+        }
+        else if (IsSupportedVideoFile(dropped))
+        {
+            _ = OpenVideoFilePathAsync(dropped);
+        }
+    }
+
+    private static bool IsSupportedVideoFile(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        string ext = Path.GetExtension(path);
+        return ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".mkv", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".avi", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".mov", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".webm", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".wmv", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".m4v", StringComparison.OrdinalIgnoreCase) ||
+               ext.Equals(".flv", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task OpenVideoFilePathAsync(string filePath)
+    {
+        if (!File.Exists(filePath))
+        {
+            return;
+        }
+
+        string? parentDir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrWhiteSpace(parentDir) && Directory.Exists(parentDir))
+        {
+            LoadVideoFolder(parentDir, saveToSettings: true);
+        }
+
+        VideoFileItem? match = _allFolderVideos.FirstOrDefault(v =>
+            string.Equals(v.FullPath, filePath, StringComparison.OrdinalIgnoreCase));
+
+        if (match is null)
+        {
+            var info = new FileInfo(filePath);
+            match = new VideoFileItem(
+                Path.GetFileNameWithoutExtension(info.Name),
+                info.FullName,
+                info.Extension,
+                info.Length,
+                info.LastWriteTime);
+        }
+
+        await PlayVideoInPreferredModeAsync(match);
+    }
+
     private void LoadVideoFolder(string folderPath, bool saveToSettings)
     {
         _selectedFolderPath = folderPath;
@@ -627,10 +734,10 @@ public partial class MainWindow : Window
             _settingsService.Save(_appSettings);
         }
 
-        IReadOnlyList<VideoFileItem> videos = _mediaLibraryService.GetVideosInFolder(folderPath);
-        VideoFilesItemsControl.ItemsSource = videos;
+        _allFolderVideos = _mediaLibraryService.GetVideosInFolder(folderPath);
+        ApplyVideoLibraryFilter();
 
-        if (videos.Count > 0)
+        if (_allFolderVideos.Count > 0)
         {
             EmptyFolderPrompt.Visibility = Visibility.Collapsed;
             if (InlinePlayerPanel.Visibility != Visibility.Visible)
@@ -638,7 +745,6 @@ public partial class MainWindow : Window
                 VideoLibraryPanel.Visibility = Visibility.Visible;
                 FolderPathBarGrid.Visibility = Visibility.Visible;
             }
-            VideoCountText.Text = videos.Count == 1 ? "1 video" : $"{videos.Count} videos";
         }
         else
         {
@@ -649,17 +755,99 @@ public partial class MainWindow : Window
                 FolderPathBarGrid.Visibility = Visibility.Visible;
             }
             FolderPromptTitle.Text = "No Videos Found";
-            FolderPromptSubtitle.Text = "This folder does not contain any supported video files (.mp4, .mkv, .avi, .mov, .webm)";
+            FolderPromptSubtitle.Text = "Drop a video file here or choose another folder (.mp4, .mkv, .avi, .mov, .webm)";
+        }
+    }
+
+    private void LibrarySearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        LibrarySearchPlaceholder.Visibility = string.IsNullOrEmpty(LibrarySearchBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        ApplyVideoLibraryFilter();
+    }
+
+    private void ApplyVideoLibraryFilter()
+    {
+        string query = LibrarySearchBox?.Text?.Trim() ?? string.Empty;
+        List<VideoFileItem> filtered = string.IsNullOrWhiteSpace(query)
+            ? _allFolderVideos.ToList()
+            : _allFolderVideos.Where(v =>
+                v.FileName.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                v.Extension.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                .ToList();
+
+        VideoFilesItemsControl.ItemsSource = filtered;
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            VideoCountText.Text = _allFolderVideos.Count == 1 ? "1 video" : $"{_allFolderVideos.Count} videos";
+        }
+        else
+        {
+            VideoCountText.Text = $"{filtered.Count} of {_allFolderVideos.Count}";
         }
     }
 
     private void InitializePlayerModeToggle()
     {
+        UpdatePlaybackTargetUi();
+    }
+
+    private void UpdatePlaybackTargetUi()
+    {
+        if (PlaybackTargetLabel is null)
+        {
+            return;
+        }
+
+        PlaybackTargetLabel.Text = _appSettings.UseBuiltInPlayer
+            ? "Player: PlusOne ▾"
+            : "Player: External ▾";
+    }
+
+    private void PlaybackTargetButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu();
+
+        var builtInItem = new MenuItem
+        {
+            Header = "PlusOne Cinema Player  (Multi-Headset Direct Sync)",
+            IsChecked = _appSettings.UseBuiltInPlayer
+        };
+        builtInItem.Click += (_, _) => SetPlaybackMode(useBuiltIn: true);
+        menu.Items.Add(builtInItem);
+
+        var externalItem = new MenuItem
+        {
+            Header = "External System Player  (OS Default / VLC Loopback)",
+            IsChecked = !_appSettings.UseBuiltInPlayer
+        };
+        externalItem.Click += (_, _) => SetPlaybackMode(useBuiltIn: false);
+        menu.Items.Add(externalItem);
+
+        menu.PlacementTarget = PlaybackTargetButton;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void SetPlaybackMode(bool useBuiltIn)
+    {
+        _appSettings.UseBuiltInPlayer = useBuiltIn;
+        _settingsService.Save(_appSettings);
+        UpdatePlaybackTargetUi();
+
         _isLoadingSettingsUi = true;
         try
         {
-            BuiltInPlayerModeRadio.IsChecked = _appSettings.UseBuiltInPlayer;
-            ExternalPlayerModeRadio.IsChecked = !_appSettings.UseBuiltInPlayer;
+            string modeTag = useBuiltIn ? "BuiltIn" : "External";
+            foreach (ComboBoxItem item in PlaybackModeComboBox.Items)
+            {
+                if (item.Tag is string tag && tag == modeTag)
+                {
+                    PlaybackModeComboBox.SelectedItem = item;
+                    break;
+                }
+            }
         }
         finally
         {
@@ -667,24 +855,40 @@ public partial class MainWindow : Window
         }
     }
 
-    private void PlayerModeRadio_Checked(object sender, RoutedEventArgs e)
+    private async void VideoRow_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_isLoadingSettingsUi || _appSettings is null || _settingsService is null || sender is not RadioButton { Tag: string modeTag })
+        if (e.OriginalSource is DependencyObject source && HasAncestor<Button>(source))
         {
             return;
         }
 
-        _appSettings.UseBuiltInPlayer = modeTag == "BuiltIn";
-        _settingsService.Save(_appSettings);
+        if (sender is FrameworkElement { Tag: VideoFileItem video })
+        {
+            e.Handled = true;
+            await PlayVideoInPreferredModeAsync(video);
+        }
+    }
+
+    private async void OpenExternalVideoButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is Button { Tag: VideoFileItem video })
+        {
+            await LaunchExternalVideoAsync(video);
+        }
     }
 
     private async void WatchVideoButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: VideoFileItem video })
+        e.Handled = true;
+        if (sender is Button { Tag: VideoFileItem video })
         {
-            return;
+            await PlayVideoInPreferredModeAsync(video);
         }
+    }
 
+    private async Task PlayVideoInPreferredModeAsync(VideoFileItem video)
+    {
         try
         {
             if (_appSettings.UseBuiltInPlayer)
@@ -693,12 +897,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                _mediaLibraryService.LaunchVideo(video.FullPath);
-
-                if (!_audioSyncEngine.IsStreaming)
-                {
-                    await StartSharingAsync(silentIfSingleDefault: true);
-                }
+                await LaunchExternalVideoAsync(video);
             }
         }
         catch (Exception ex)
@@ -710,6 +909,42 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+    }
+
+    private async Task LaunchExternalVideoAsync(VideoFileItem video)
+    {
+        try
+        {
+            _mediaLibraryService.LaunchVideo(video.FullPath);
+
+            if (!_audioSyncEngine.IsStreaming)
+            {
+                await StartSharingAsync(silentIfSingleDefault: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Unable to open video externally: {ex.Message}",
+                "PlusOne",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private static bool HasAncestor<T>(DependencyObject? node) where T : DependencyObject
+    {
+        DependencyObject? current = node;
+        while (current is not null)
+        {
+            if (current is T)
+            {
+                return true;
+            }
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return false;
     }
 
     private void InitializeVlcPlayer()
@@ -740,9 +975,20 @@ public partial class MainWindow : Window
         _mediaPlayer.Stopped += (_, _) => Dispatcher.BeginInvoke(() => UpdatePlayerPlayPauseVisual(isPlaying: false));
         _mediaPlayer.EndReached += (_, _) => Dispatcher.BeginInvoke(async () =>
         {
+            if (_isLoopEnabled && _currentVideo is not null)
+            {
+                await OpenVideoInBuiltInPlayerAsync(_currentVideo);
+                return;
+            }
+
             UpdatePlayerPlayPauseVisual(isPlaying: false);
+            _lastMediaTimeMs = 0;
             PlayerSeekSlider.Value = 0;
             PlayerCurrentTimeText.Text = "00:00";
+            FullscreenSeekSlider.Value = 0;
+            FullscreenCurrentTimeText.Text = "00:00";
+            RefreshTotalOrRemainingTimeDisplay();
+
             if (_audioSyncEngine.IsDirectPcmMode)
             {
                 await _audioSyncEngine.StopAsync();
@@ -814,6 +1060,10 @@ public partial class MainWindow : Window
             _syncPulseService.Stop();
         }
 
+        _currentVideo = video;
+        _lastMediaTimeMs = 0;
+        _lastMediaLengthMs = 0;
+
         PlayerVideoTitleText.Text = video.FileName;
         PlayerAudioBadgeText.Text = $"Direct Sync • {targets.Count} device(s)";
         PlayerSeekSlider.Value = 0;
@@ -825,6 +1075,8 @@ public partial class MainWindow : Window
         FullscreenSeekSlider.Value = 0;
         FullscreenCurrentTimeText.Text = "00:00";
         FullscreenTotalTimeText.Text = "00:00";
+
+        SyncMasterVolumeIndicatorsFromTargets(targets);
 
         HomeViewGrid.Visibility = Visibility.Visible;
         DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
@@ -868,9 +1120,8 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(() =>
         {
-            string formatted = FormatMediaTime(e.Length);
-            PlayerTotalTimeText.Text = formatted;
-            FullscreenTotalTimeText.Text = formatted;
+            _lastMediaLengthMs = e.Length;
+            RefreshTotalOrRemainingTimeDisplay();
         });
     }
 
@@ -889,9 +1140,14 @@ public partial class MainWindow : Window
                 return;
             }
 
+            _lastMediaTimeMs = e.Time;
+            _lastMediaLengthMs = length > 0 ? length : _lastMediaLengthMs;
+
             string formattedTime = FormatMediaTime(e.Time);
             PlayerCurrentTimeText.Text = formattedTime;
             FullscreenCurrentTimeText.Text = formattedTime;
+            RefreshTotalOrRemainingTimeDisplay();
+
             if (length > 0)
             {
                 double sliderVal = Math.Clamp(e.Time * 1000.0 / length, 0, 1000);
@@ -899,6 +1155,33 @@ public partial class MainWindow : Window
                 FullscreenSeekSlider.Value = sliderVal;
             }
         });
+    }
+
+    private void PlayerTotalTime_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _showRemainingTime = !_showRemainingTime;
+        RefreshTotalOrRemainingTimeDisplay();
+    }
+
+    private void RefreshTotalOrRemainingTimeDisplay()
+    {
+        string text;
+        if (_lastMediaLengthMs <= 0)
+        {
+            text = "00:00";
+        }
+        else if (_showRemainingTime)
+        {
+            long remaining = Math.Max(0, _lastMediaLengthMs - _lastMediaTimeMs);
+            text = "-" + FormatMediaTime(remaining);
+        }
+        else
+        {
+            text = FormatMediaTime(_lastMediaLengthMs);
+        }
+
+        PlayerTotalTimeText.Text = text;
+        FullscreenTotalTimeText.Text = text;
     }
 
     private static string FormatMediaTime(long milliseconds)
@@ -916,14 +1199,8 @@ public partial class MainWindow : Window
 
     private void UpdatePlayerPlayPauseVisual(bool isPlaying)
     {
-        string label = isPlaying ? "Pause" : "Play";
-        var iconGeometry = Geometry.Parse(
-            isPlaying ? "M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z" : "M8,5 V19 L19,12 Z");
-
-        PlayerPlayPauseLabel.Text = label;
+        var iconGeometry = (Geometry)FindResource(isPlaying ? "VlcPauseGeometry" : "VlcPlayGeometry");
         PlayerPlayPauseIcon.Data = iconGeometry;
-
-        FullscreenPlayPauseLabel.Text = label;
         FullscreenPlayPauseIcon.Data = iconGeometry;
     }
 
@@ -971,6 +1248,11 @@ public partial class MainWindow : Window
 
     private List<AudioDeviceItem> GetPlayerTargetDevices()
     {
+        if (_pairedSlots is null || _managedDevices is null || _audioDeviceService is null)
+        {
+            return new List<AudioDeviceItem>();
+        }
+
         List<AudioDeviceItem> targets = _pairedSlots
             .Where(s => s is not null)
             .Cast<AudioDeviceItem>()
@@ -1024,6 +1306,159 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void PlayerPreviousMedia_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mediaPlayer is not null && _mediaPlayer.Time > 3000)
+        {
+            _mediaPlayer.Time = 0;
+            _lastMediaTimeMs = 0;
+            PlayerCurrentTimeText.Text = "00:00";
+            FullscreenCurrentTimeText.Text = "00:00";
+            PlayerSeekSlider.Value = 0;
+            FullscreenSeekSlider.Value = 0;
+            return;
+        }
+
+        await NavigatePlaylistAsync(-1);
+    }
+
+    private async void PlayerNextMedia_Click(object sender, RoutedEventArgs e)
+    {
+        await NavigatePlaylistAsync(1);
+    }
+
+    private async Task NavigatePlaylistAsync(int step)
+    {
+        if (_allFolderVideos.Count == 0)
+        {
+            return;
+        }
+
+        int currentIndex = -1;
+        if (_currentVideo is not null)
+        {
+            for (int i = 0; i < _allFolderVideos.Count; i++)
+            {
+                if (string.Equals(_allFolderVideos[i].FullPath, _currentVideo.FullPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    currentIndex = i;
+                    break;
+                }
+            }
+        }
+
+        int nextIndex = currentIndex < 0
+            ? 0
+            : (currentIndex + step + _allFolderVideos.Count) % _allFolderVideos.Count;
+
+        await OpenVideoInBuiltInPlayerAsync(_allFolderVideos[nextIndex]);
+    }
+
+    private void LoopToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton toggle)
+        {
+            return;
+        }
+
+        bool enabled = toggle.IsChecked == true;
+        if (_isLoopEnabled == enabled)
+        {
+            return;
+        }
+
+        _isLoopEnabled = enabled;
+        PlayerLoopToggle.IsChecked = enabled;
+        FullscreenLoopToggle.IsChecked = enabled;
+    }
+
+    private void PlayerMuteButton_Click(object sender, RoutedEventArgs e)
+    {
+        List<AudioDeviceItem> targets = GetPlayerTargetDevices();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        bool anyUnmuted = targets.Any(d => !d.IsMuted);
+        foreach (AudioDeviceItem device in targets)
+        {
+            device.IsMuted = anyUnmuted;
+        }
+
+        SyncMasterVolumeIndicatorsFromTargets(targets);
+    }
+
+    private void MasterVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded || _audioDeviceService is null || _isSyncingMasterVolume ||
+            PlayerMasterVolumeSlider is null || FullscreenMasterVolumeSlider is null)
+        {
+            return;
+        }
+
+        double rounded = Math.Round(e.NewValue);
+        List<AudioDeviceItem> targets = GetPlayerTargetDevices();
+
+        _isSyncingMasterVolume = true;
+        try
+        {
+            foreach (AudioDeviceItem device in targets)
+            {
+                if (rounded <= 0)
+                {
+                    device.IsMuted = true;
+                }
+                else
+                {
+                    device.IsMuted = false;
+                    device.EffectiveVolume = rounded;
+                }
+            }
+
+            ApplyMasterVolumeVisuals(rounded, isMuted: rounded <= 0);
+        }
+        finally
+        {
+            _isSyncingMasterVolume = false;
+        }
+    }
+
+    private void SyncMasterVolumeIndicatorsFromTargets(List<AudioDeviceItem> targets)
+    {
+        if (PlayerMasterVolumeSlider is null || FullscreenMasterVolumeSlider is null)
+        {
+            return;
+        }
+
+        bool allMuted = targets.Count > 0 && targets.All(d => d.IsMuted);
+        double avg = targets.Count > 0
+            ? targets.Average(d => d.EffectiveVolume)
+            : 68;
+
+        _isSyncingMasterVolume = true;
+        try
+        {
+            ApplyMasterVolumeVisuals(Math.Round(avg), allMuted || avg <= 0);
+        }
+        finally
+        {
+            _isSyncingMasterVolume = false;
+        }
+    }
+
+    private void ApplyMasterVolumeVisuals(double volume, bool isMuted)
+    {
+        PlayerMasterVolumeSlider.Value = volume;
+        FullscreenMasterVolumeSlider.Value = volume;
+        string pct = $"{Math.Round(volume):0}%";
+        PlayerMasterVolumeText.Text = pct;
+        FullscreenMasterVolumeText.Text = pct;
+
+        var icon = (Geometry)FindResource(isMuted ? "VlcVolumeMuteGeometry" : "VlcVolumeHighGeometry");
+        PlayerMuteIcon.Data = icon;
+        FullscreenMuteIcon.Data = icon;
+    }
     private void PlayerSkipBack_Click(object sender, RoutedEventArgs e) => SeekRelativeMs(-10_000);
     private void PlayerSkipForward_Click(object sender, RoutedEventArgs e) => SeekRelativeMs(10_000);
 
@@ -1036,6 +1471,8 @@ public partial class MainWindow : Window
 
         long target = Math.Clamp(_mediaPlayer.Time + deltaMs, 0, _mediaPlayer.Length);
         _mediaPlayer.Time = target;
+        _lastMediaTimeMs = target;
+        _lastMediaLengthMs = _mediaPlayer.Length;
         string formatted = FormatMediaTime(target);
         double sliderValue = target * 1000.0 / _mediaPlayer.Length;
 
@@ -1043,6 +1480,7 @@ public partial class MainWindow : Window
         PlayerSeekSlider.Value = sliderValue;
         FullscreenCurrentTimeText.Text = formatted;
         FullscreenSeekSlider.Value = sliderValue;
+        RefreshTotalOrRemainingTimeDisplay();
     }
 
     private void PlayerSeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1261,6 +1699,8 @@ public partial class MainWindow : Window
         }
 
         _isFullscreen = fullscreen;
+        PlayerFullscreenIcon.Data = (Geometry)FindResource(
+            fullscreen ? "VlcFullscreenExitGeometry" : "VlcFullscreenEnterGeometry");
 
         if (fullscreen)
         {
@@ -1280,7 +1720,6 @@ public partial class MainWindow : Window
             VideoStageBorder.CornerRadius = new CornerRadius(0);
             WindowStyle = WindowStyle.None;
             WindowState = WindowState.Maximized;
-            FullscreenButtonText.Text = "Exit Fullscreen (Esc)";
 
             // Keep top & bottom floating HUD completely hidden until deliberate mouse movement
             _fullscreenHudTimer.Stop();
@@ -1340,8 +1779,6 @@ public partial class MainWindow : Window
                 BluetoothCardScaleTransform.ScaleY = 1;
                 BluetoothDevicesCardBorder.Visibility = Visibility.Visible;
             }
-
-            FullscreenButtonText.Text = "Fullscreen (F)";
         }
     }
 
@@ -1889,17 +2326,7 @@ public partial class MainWindow : Window
         bool useBuiltIn = (item.Tag as string) != "External";
         _appSettings.UseBuiltInPlayer = useBuiltIn;
         _settingsService.Save(_appSettings);
-
-        _isLoadingSettingsUi = true;
-        try
-        {
-            BuiltInPlayerModeRadio.IsChecked = useBuiltIn;
-            ExternalPlayerModeRadio.IsChecked = !useBuiltIn;
-        }
-        finally
-        {
-            _isLoadingSettingsUi = false;
-        }
+        UpdatePlaybackTargetUi();
     }
 
     private void UpdateSavedProfilesSummary()

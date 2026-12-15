@@ -189,6 +189,9 @@
                     BorderBrush="{StaticResource CardBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="22"
+                    AllowDrop="True"
+                    DragOver="HomeTopCard_DragOver"
+                    Drop="HomeTopCard_Drop"
                     Effect="{StaticResource CardShadowEffect}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -202,28 +205,36 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Margin="28,24,28,12">
-                    <Viewbox Width="44" Height="44" HorizontalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                            <Path Data="M3,7 C3,5.895 3.895,5 5,5 H9.586 C10.116,5 10.625,5.211 11,5.586 L12.414,7 C12.789,7.375 13.298,7.586 13.828,7.586 H19 C20.105,7.586 21,8.481 21,9.586 V17 C21,18.105 20.105,19 19,19 H5 C3.895,19 3,18.105 3,17 Z"
-                                  Stroke="{StaticResource PrimaryDarkBrush}"
-                                  StrokeThickness="1.75"
-                                  StrokeLineJoin="Round"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  Fill="Transparent"/>
-                        </Canvas>
-                    </Viewbox>
+                    <Border Width="64"
+                            Height="64"
+                            CornerRadius="18"
+                            Background="{StaticResource InsetSurfaceBrush}"
+                            BorderBrush="{StaticResource InsetBorderBrush}"
+                            BorderThickness="1"
+                            HorizontalAlignment="Center">
+                        <Viewbox Width="30" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path Data="M3,7 C3,5.895 3.895,5 5,5 H9.586 C10.116,5 10.625,5.211 11,5.586 L12.414,7 C12.789,7.375 13.298,7.586 13.828,7.586 H19 C20.105,7.586 21,8.481 21,9.586 V17 C21,18.105 20.105,19 19,19 H5 C3.895,19 3,18.105 3,17 Z"
+                                      Stroke="{StaticResource PrimaryDarkBrush}"
+                                      StrokeThickness="1.75"
+                                      StrokeLineJoin="Round"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Fill="Transparent"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
 
                     <TextBlock x:Name="FolderPromptTitle"
-                               Text="Select Folder"
+                               Text="Open a Video or Folder"
                                FontSize="22"
                                FontWeight="SemiBold"
                                Foreground="{StaticResource TextPrimaryBrush}"
                                HorizontalAlignment="Center"
-                               Margin="0,10,0,0"/>
+                               Margin="0,14,0,0"/>
 
                     <TextBlock x:Name="FolderPromptSubtitle"
-                               Text="Choose a folder containing your video files"
+                               Text="Drag &amp; drop any video file or folder here, or browse below"
                                FontSize="12.5"
                                Foreground="{StaticResource TextSecondaryBrush}"
                                HorizontalAlignment="Center"
@@ -243,15 +254,16 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="Videos in Folder"
-                                       FontSize="16"
+                            <TextBlock Text="Media Library"
+                                       FontSize="16.5"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource TextPrimaryBrush}"
                                        VerticalAlignment="Center"/>
@@ -270,93 +282,91 @@
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <!-- Player Mode Switcher (Default: PlusOne Player) -->
-                            <Border Background="{StaticResource InsetSurfaceBrush}"
-                                    BorderBrush="{StaticResource InsetBorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="10"
-                                    Padding="3"
-                                    Margin="0,0,10,0"
-                                    VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton x:Name="BuiltInPlayerModeRadio"
-                                                 GroupName="PlaybackMode"
-                                                 Tag="BuiltIn"
-                                                 IsChecked="True"
-                                                 Cursor="Hand"
-                                                 Checked="PlayerModeRadio_Checked">
-                                        <RadioButton.Template>
-                                            <ControlTemplate TargetType="RadioButton">
-                                                <Border x:Name="Pill"
-                                                        Background="Transparent"
-                                                        CornerRadius="7"
-                                                        Padding="10,4">
-                                                    <TextBlock x:Name="Label"
-                                                               Text="PlusOne Player"
-                                                               FontSize="11.5"
-                                                               FontWeight="Medium"
-                                                               Foreground="{StaticResource TextSecondaryBrush}"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsChecked" Value="True">
-                                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource PrimaryDarkBrush}"/>
-                                                        <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextOnDarkBrush}"/>
-                                                        <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </RadioButton.Template>
-                                    </RadioButton>
+                        <!-- Search / Filter Box -->
+                        <Border Grid.Column="1"
+                                MaxWidth="250"
+                                Height="34"
+                                Margin="18,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Background="{StaticResource InsetSurfaceBrush}"
+                                BorderBrush="{StaticResource InsetBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="10,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Viewbox Grid.Column="0" Width="13" Height="13" Margin="0,0,7,0" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource SearchIconGeometry}"
+                                              Stroke="{StaticResource MutedOutlineBrush}"
+                                              StrokeThickness="1.9"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <Grid Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LibrarySearchPlaceholder"
+                                               Text="Filter videos..."
+                                               FontSize="12"
+                                               Foreground="{StaticResource MutedOutlineBrush}"
+                                               IsHitTestVisible="False"
+                                               VerticalAlignment="Center"/>
+                                    <TextBox x:Name="LibrarySearchBox"
+                                             Width="170"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             FontSize="12"
+                                             Foreground="{StaticResource TextPrimaryBrush}"
+                                             VerticalContentAlignment="Center"
+                                             TextChanged="LibrarySearchBox_TextChanged"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
 
-                                    <RadioButton x:Name="ExternalPlayerModeRadio"
-                                                 GroupName="PlaybackMode"
-                                                 Tag="External"
-                                                 Cursor="Hand"
-                                                 Checked="PlayerModeRadio_Checked">
-                                        <RadioButton.Template>
-                                            <ControlTemplate TargetType="RadioButton">
-                                                <Border x:Name="Pill"
-                                                        Background="Transparent"
-                                                        CornerRadius="7"
-                                                        Padding="10,4">
-                                                    <TextBlock x:Name="Label"
-                                                               Text="External"
-                                                               FontSize="11.5"
-                                                               FontWeight="Medium"
-                                                               Foreground="{StaticResource TextSecondaryBrush}"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsChecked" Value="True">
-                                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource PrimaryDarkBrush}"/>
-                                                        <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextOnDarkBrush}"/>
-                                                        <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </RadioButton.Template>
-                                    </RadioButton>
-                                </StackPanel>
-                            </Border>
-
-                            <Button Height="32"
+                        <!-- Clean Playback Target Selector & Rescan -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="PlaybackTargetButton"
+                                    Height="34"
                                     Padding="12,0"
+                                    Margin="0,0,8,0"
                                     Style="{StaticResource OutlinePillButtonStyle}"
-                                    Click="RescanFolderButton_Click">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                    <Viewbox Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    ToolTip="Choose default player for opening videos"
+                                    Click="PlaybackTargetButton_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Viewbox Width="13" Height="13" Margin="0,0,7,0" VerticalAlignment="Center">
                                         <Canvas Width="24" Height="24">
-                                            <Path Data="{StaticResource SyncIconGeometry}"
-                                                  Stroke="{StaticResource PrimaryDarkBrush}"
-                                                  StrokeThickness="1.9"
-                                                  StrokeLineJoin="Round"
-                                                  StrokeStartLineCap="Round"
-                                                  StrokeEndLineCap="Round"
-                                                  Fill="Transparent"/>
+                                            <Path Data="{StaticResource VlcPlayGeometry}"
+                                                  Fill="{StaticResource PrimaryDarkBrush}"/>
                                         </Canvas>
                                     </Viewbox>
-                                    <TextBlock Text="Rescan" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="PlaybackTargetLabel"
+                                               Text="Player: PlusOne ▾"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
                                 </StackPanel>
+                            </Button>
+
+                            <Button Width="34"
+                                    Height="34"
+                                    Style="{StaticResource SmallCircleIconButtonStyle}"
+                                    ToolTip="Rescan folder"
+                                    Click="RescanFolderButton_Click">
+                                <Viewbox Width="14" Height="14">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource SyncIconGeometry}"
+                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                              StrokeThickness="1.9"
+                                              StrokeLineJoin="Round"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              Fill="Transparent"/>
+                                    </Canvas>
+                                </Viewbox>
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -368,11 +378,24 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Margin="0,0,0,8"
-                                            Background="{StaticResource InsetSurfaceBrush}"
-                                            BorderBrush="{StaticResource InsetBorderBrush}"
+                                            CornerRadius="13"
+                                            Padding="14,10"
                                             BorderThickness="1"
-                                            CornerRadius="12"
-                                            Padding="14,10">
+                                            Cursor="Hand"
+                                            Tag="{Binding}"
+                                            MouseLeftButtonDown="VideoRow_MouseLeftButtonDown">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{StaticResource InsetSurfaceBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{StaticResource InsetBorderBrush}"/>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="#FAF8F5"/>
+                                                        <Setter Property="BorderBrush" Value="{StaticResource CardHoverBorderBrush}"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
@@ -380,52 +403,76 @@
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
 
+                                            <!-- Crisp Format Badge -->
                                             <Border Grid.Column="0"
-                                                    Width="34"
-                                                    Height="34"
-                                                    CornerRadius="10"
+                                                    MinWidth="46"
+                                                    Height="32"
+                                                    CornerRadius="9"
+                                                    Padding="8,0"
                                                     Background="{StaticResource CardBackgroundBrush}"
                                                     BorderBrush="{StaticResource CardBorderBrush}"
                                                     BorderThickness="1"
                                                     VerticalAlignment="Center"
                                                     Margin="0,0,12,0">
-                                                <Viewbox Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                    <Canvas Width="24" Height="24">
-                                                        <Path Data="M8,5 V19 L19,12 Z"
-                                                              Fill="{StaticResource PrimaryDarkBrush}"/>
-                                                    </Canvas>
-                                                </Viewbox>
+                                                <TextBlock Text="{Binding Extension}"
+                                                           FontSize="10.5"
+                                                           FontWeight="Bold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"/>
                                             </Border>
 
+                                            <!-- Title & Metadata -->
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                                                 <TextBlock Text="{Binding FileName}"
                                                            FontSize="13.5"
                                                            FontWeight="SemiBold"
                                                            Foreground="{StaticResource TextPrimaryBrush}"
                                                            TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding MetadataSummary}"
+                                                <TextBlock Text="{Binding FileSizeFormatted}"
                                                            FontSize="11.5"
                                                            Foreground="{StaticResource TextSecondaryBrush}"
                                                            Margin="0,2,0,0"/>
                                             </StackPanel>
 
-                                            <Button Grid.Column="2"
-                                                    Height="32"
-                                                    Padding="14,0"
-                                                    VerticalAlignment="Center"
-                                                    Style="{StaticResource DarkPillButtonStyle}"
-                                                    Tag="{Binding}"
-                                                    Click="WatchVideoButton_Click">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                    <Viewbox Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                                            <!-- Quick Per-File Actions -->
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Width="32"
+                                                        Height="32"
+                                                        Margin="0,0,8,0"
+                                                        Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                        ToolTip="Open with External Player"
+                                                        Tag="{Binding}"
+                                                        Click="OpenExternalVideoButton_Click">
+                                                    <Viewbox Width="13" Height="13">
                                                         <Canvas Width="24" Height="24">
-                                                            <Path Data="M8,5 V19 L19,12 Z"
+                                                            <Path Data="{StaticResource ExternalLaunchIconGeometry}"
+                                                                  Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                  StrokeThickness="1.9"
+                                                                  StrokeLineJoin="Round"
+                                                                  StrokeStartLineCap="Round"
+                                                                  StrokeEndLineCap="Round"
+                                                                  Fill="Transparent"/>
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                </Button>
+
+                                                <Button Width="34"
+                                                        Height="34"
+                                                        Background="{StaticResource PrimaryDarkBrush}"
+                                                        BorderThickness="0"
+                                                        Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                        ToolTip="Play in Active Player"
+                                                        Tag="{Binding}"
+                                                        Click="WatchVideoButton_Click">
+                                                    <Viewbox Width="13" Height="13" Margin="2,0,0,0">
+                                                        <Canvas Width="24" Height="24">
+                                                            <Path Data="{StaticResource VlcPlayGeometry}"
                                                                   Fill="{StaticResource TextOnDarkBrush}"/>
                                                         </Canvas>
                                                     </Viewbox>
-                                                    <TextBlock Text="Watch" FontSize="12" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                            </Button>
+                                                </Button>
+                                            </StackPanel>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -434,7 +481,7 @@
                     </ScrollViewer>
                 </Grid>
 
-                <!-- Bottom Folder Path Bar + Browse Button -->
+                <!-- Bottom Folder Path Bar + Open File / Browse Folder -->
                 <Grid x:Name="FolderPathBarGrid" Grid.Row="1" Margin="28,0,28,26">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -475,28 +522,50 @@
                         </Grid>
                     </Border>
 
-                    <Button x:Name="BrowseButton"
-                            Grid.Column="1"
-                            Margin="12,0,0,0"
-                            Height="42"
-                            Padding="22,0"
-                            Style="{StaticResource DarkPillButtonStyle}"
-                            Click="BrowseButton_Click">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <Viewbox Width="15" Height="15" Margin="0,0,8,0" VerticalAlignment="Center">
-                                <Canvas Width="24" Height="24">
-                                    <Path Data="M3,7 C3,5.895 3.895,5 5,5 H9.586 C10.116,5 10.625,5.211 11,5.586 L12.414,7 C12.789,7.375 13.298,7.586 13.828,7.586 H19 C20.105,7.586 21,8.481 21,9.586 V17 C21,18.105 20.105,19 19,19 H5 C3.895,19 3,18.105 3,17 Z"
-                                          Stroke="{StaticResource TextOnDarkBrush}"
-                                          StrokeThickness="1.8"
-                                          StrokeLineJoin="Round"
-                                          StrokeStartLineCap="Round"
-                                          StrokeEndLineCap="Round"
-                                          Fill="Transparent"/>
-                                </Canvas>
-                            </Viewbox>
-                            <TextBlock Text="Browse" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0">
+                        <Button x:Name="OpenFileButton"
+                                Height="42"
+                                Padding="16,0"
+                                Margin="0,0,10,0"
+                                Style="{StaticResource OutlinePillButtonStyle}"
+                                Click="OpenFileButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <Viewbox Width="15" Height="15" Margin="0,0,7,0" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource OpenFileIconGeometry}"
+                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                              StrokeThickness="1.8"
+                                              StrokeLineJoin="Round"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              Fill="Transparent"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="Open File" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="BrowseButton"
+                                Height="42"
+                                Padding="20,0"
+                                Style="{StaticResource DarkPillButtonStyle}"
+                                Click="BrowseButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <Viewbox Width="15" Height="15" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="M3,7 C3,5.895 3.895,5 5,5 H9.586 C10.116,5 10.625,5.211 11,5.586 L12.414,7 C12.789,7.375 13.298,7.586 13.828,7.586 H19 C20.105,7.586 21,8.481 21,9.586 V17 C21,18.105 20.105,19 19,19 H5 C3.895,19 3,18.105 3,17 Z"
+                                              Stroke="{StaticResource TextOnDarkBrush}"
+                                              StrokeThickness="1.8"
+                                              StrokeLineJoin="Round"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              Fill="Transparent"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="Browse Folder" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
                 <!-- Inline Video Player (Matches PlusOne warm-stone aesthetic; expands smoothly to Theater / Fullscreen) -->
                 <Border x:Name="InlinePlayerPanel"
@@ -523,7 +592,7 @@
                         <!-- Top Player Header Bar -->
                         <Grid x:Name="PlayerHeaderBar"
                               Grid.Row="0"
-                              Margin="24,14,24,12">
+                              Margin="24,14,24,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
@@ -531,83 +600,53 @@
                             </Grid.ColumnDefinitions>
 
                             <Button Grid.Column="0"
-                                    Height="34"
-                                    Padding="14,0"
+                                    Height="32"
+                                    Padding="12,0"
                                     Style="{StaticResource OutlinePillButtonStyle}"
+                                    ToolTip="Back to Media Library"
                                     Click="BackToLibraryButton_Click">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="←" FontSize="13" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="Videos" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Library" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0">
                                 <TextBlock x:Name="PlayerVideoTitleText"
                                            Text="Now Playing"
-                                           FontSize="15"
+                                           FontSize="14.5"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextPrimaryBrush}"
                                            TextTrimming="CharacterEllipsis"
-                                           MaxWidth="360"
+                                           MaxWidth="420"
                                            VerticalAlignment="Center"/>
                                 <Border Margin="10,0,0,0"
                                         Background="{StaticResource InsetSurfaceBrush}"
                                         BorderBrush="{StaticResource InsetBorderBrush}"
                                         BorderThickness="1"
                                         CornerRadius="12"
-                                        Padding="10,4"
+                                        Padding="10,3.5"
                                         VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Ellipse Width="6" Height="6" Fill="#10B981" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                         <TextBlock x:Name="PlayerAudioBadgeText"
                                                    Text="Direct Sync"
-                                                   FontSize="11.5"
+                                                   FontSize="11"
                                                    FontWeight="Medium"
                                                    Foreground="{StaticResource TextSecondaryBrush}"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
 
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="QuickSyncHudButton"
-                                        Height="34"
-                                        Padding="14,0"
-                                        Style="{StaticResource OutlinePillButtonStyle}"
-                                        Click="QuickSyncHudButton_Click">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Viewbox Width="13" Height="13" Margin="0,0,6,0" VerticalAlignment="Center">
-                                            <Canvas Width="24" Height="24">
-                                                <Path Data="{StaticResource SyncIconGeometry}"
-                                                      Stroke="{StaticResource PrimaryDarkBrush}"
-                                                      StrokeThickness="1.9"
-                                                      StrokeLineJoin="Round"
-                                                      StrokeStartLineCap="Round"
-                                                      StrokeEndLineCap="Round"
-                                                      Fill="Transparent"/>
-                                            </Canvas>
-                                        </Viewbox>
-                                        <TextBlock Text="Sync &amp; Volume" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button x:Name="TheaterModeButton"
-                                        Height="34"
-                                        Padding="14,0"
-                                        Margin="8,0,0,0"
-                                        Style="{StaticResource OutlinePillButtonStyle}"
-                                        Click="TheaterModeButton_Click">
-                                    <TextBlock x:Name="TheaterModeButtonText" Text="Expand" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                </Button>
-
-                                <Button x:Name="FullscreenButton"
-                                        Height="34"
-                                        Padding="14,0"
-                                        Margin="8,0,0,0"
-                                        Style="{StaticResource DarkPillButtonStyle}"
-                                        Click="FullscreenButton_Click">
-                                    <TextBlock x:Name="FullscreenButtonText" Text="Fullscreen (F)" FontSize="12" VerticalAlignment="Center"/>
-                                </Button>
-                            </StackPanel>
+                            <Button x:Name="TheaterModeButton"
+                                    Grid.Column="2"
+                                    Height="32"
+                                    Padding="12,0"
+                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                    ToolTip="Expand Video Stage"
+                                    Click="TheaterModeButton_Click">
+                                <TextBlock x:Name="TheaterModeButtonText" Text="Expand" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </Button>
                         </Grid>
 
                         <!-- Video Stage + Animated Collapsible Quick Sync HUD Drawer -->
@@ -640,18 +679,18 @@
                                               IsHitTestVisible="False"
                                               Visibility="Collapsed">
 
-                                            <!-- Top Floating Pill -->
+                                            <!-- Top Floating Bar -->
                                             <Border x:Name="FullscreenTopHud"
                                                     VerticalAlignment="Top"
                                                     Margin="24,18,24,0"
                                                     Background="#F2F5F2ED"
                                                     BorderBrush="{StaticResource CardBorderBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="18"
-                                                    Padding="18,10"
+                                                    CornerRadius="16"
+                                                    Padding="16,9"
                                                     Effect="{StaticResource CardShadowEffect}">
                                                 <Border.RenderTransform>
-                                                    <TranslateTransform x:Name="FullscreenTopHudTransform" Y="-8"/>
+                                                    <TranslateTransform x:Name="FullscreenTopHudTransform" Y="-24"/>
                                                 </Border.RenderTransform>
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
@@ -662,77 +701,64 @@
                                                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                                                         <TextBlock x:Name="FullscreenVideoTitleText"
                                                                    Text="Now Playing"
-                                                                   FontSize="15"
+                                                                   FontSize="14.5"
                                                                    FontWeight="SemiBold"
                                                                    Foreground="{StaticResource TextPrimaryBrush}"
                                                                    TextTrimming="CharacterEllipsis"
-                                                                   MaxWidth="520"
+                                                                   MaxWidth="560"
                                                                    VerticalAlignment="Center"/>
                                                         <Border Margin="12,0,0,0"
                                                                 Background="{StaticResource InsetSurfaceBrush}"
                                                                 BorderBrush="{StaticResource InsetBorderBrush}"
                                                                 BorderThickness="1"
                                                                 CornerRadius="12"
-                                                                Padding="10,4"
+                                                                Padding="10,3.5"
                                                                 VerticalAlignment="Center">
                                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                                 <Ellipse Width="6" Height="6" Fill="#10B981" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                                                 <TextBlock x:Name="FullscreenAudioBadgeText"
                                                                            Text="Direct Sync"
-                                                                           FontSize="11.5"
+                                                                           FontSize="11"
                                                                            FontWeight="Medium"
                                                                            Foreground="{StaticResource TextSecondaryBrush}"/>
                                                             </StackPanel>
                                                         </Border>
                                                     </StackPanel>
 
-                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Button Height="34"
-                                                                Padding="14,0"
-                                                                Style="{StaticResource OutlinePillButtonStyle}"
-                                                                Click="QuickSyncHudButton_Click">
-                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                <Viewbox Width="13" Height="13" Margin="0,0,6,0" VerticalAlignment="Center">
-                                                                    <Canvas Width="24" Height="24">
-                                                                        <Path Data="{StaticResource SyncIconGeometry}"
-                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
-                                                                              StrokeThickness="1.9"
-                                                                              StrokeLineJoin="Round"
-                                                                              StrokeStartLineCap="Round"
-                                                                              StrokeEndLineCap="Round"
-                                                                              Fill="Transparent"/>
-                                                                    </Canvas>
-                                                                </Viewbox>
-                                                                <TextBlock Text="Sync &amp; Volume" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                            </StackPanel>
-                                                        </Button>
-
-                                                        <Button Height="34"
-                                                                Padding="14,0"
-                                                                Margin="8,0,0,0"
-                                                                Style="{StaticResource DarkPillButtonStyle}"
-                                                                Click="FullscreenButton_Click">
-                                                            <TextBlock Text="Exit Fullscreen (Esc)" FontSize="12" VerticalAlignment="Center"/>
-                                                        </Button>
-                                                    </StackPanel>
+                                                    <Button Grid.Column="1"
+                                                            Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                            ToolTip="Exit Fullscreen (Esc)"
+                                                            Click="FullscreenButton_Click">
+                                                        <Viewbox Width="15" Height="15">
+                                                            <Canvas Width="24" Height="24">
+                                                                <Path Data="{StaticResource VlcFullscreenExitGeometry}"
+                                                                      Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                      StrokeThickness="2"
+                                                                      StrokeLineJoin="Round"
+                                                                      StrokeStartLineCap="Round"
+                                                                      StrokeEndLineCap="Round"/>
+                                                            </Canvas>
+                                                        </Viewbox>
+                                                    </Button>
                                                 </Grid>
                                             </Border>
 
-                                            <!-- Bottom Floating Pill -->
+                                            <!-- Bottom Floating VLC-Twin Controller -->
                                             <Border x:Name="FullscreenBottomHud"
                                                     VerticalAlignment="Bottom"
-                                                    Margin="24,0,24,22"
+                                                    Margin="24,0,24,20"
                                                     Background="#F2F5F2ED"
                                                     BorderBrush="{StaticResource CardBorderBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="18"
-                                                    Padding="20,12,20,14"
+                                                    CornerRadius="16"
+                                                    Padding="18,10,18,12"
                                                     Effect="{StaticResource CardShadowEffect}">
                                                 <Border.RenderTransform>
-                                                    <TranslateTransform x:Name="FullscreenBottomHudTransform" Y="8"/>
+                                                    <TranslateTransform x:Name="FullscreenBottomHudTransform" Y="24"/>
                                                 </Border.RenderTransform>
                                                 <StackPanel>
-                                                    <Grid Margin="0,0,0,10">
+                                                    <!-- Timeline Seek Bar -->
+                                                    <Grid Margin="0,0,0,8">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto"/>
                                                             <ColumnDefinition Width="*"/>
@@ -742,30 +768,34 @@
                                                         <TextBlock x:Name="FullscreenCurrentTimeText"
                                                                    Grid.Column="0"
                                                                    Text="00:00"
-                                                                   FontSize="12"
+                                                                   FontSize="11.5"
                                                                    FontWeight="SemiBold"
+                                                                   Typography.NumeralAlignment="Tabular"
                                                                    Foreground="{StaticResource TextPrimaryBrush}"
                                                                    VerticalAlignment="Center"
                                                                    Margin="0,0,12,0"/>
 
                                                         <Slider x:Name="FullscreenSeekSlider"
                                                                 Grid.Column="1"
-                                                                Style="{StaticResource VolumeSliderStyle}"
-                                                                Minimum="0"
-                                                                Maximum="1000"
+                                                                Style="{StaticResource VlcSeekSliderStyle}"
                                                                 PreviewMouseLeftButtonDown="FullscreenSeekSlider_PreviewMouseLeftButtonDown"
                                                                 PreviewMouseLeftButtonUp="FullscreenSeekSlider_PreviewMouseLeftButtonUp"/>
 
                                                         <TextBlock x:Name="FullscreenTotalTimeText"
                                                                    Grid.Column="2"
                                                                    Text="00:00"
-                                                                   FontSize="12"
+                                                                   FontSize="11.5"
                                                                    FontWeight="Medium"
+                                                                   Typography.NumeralAlignment="Tabular"
                                                                    Foreground="{StaticResource TextSecondaryBrush}"
+                                                                   Cursor="Hand"
+                                                                   ToolTip="Click to toggle Remaining / Total time"
+                                                                   MouseLeftButtonDown="PlayerTotalTime_MouseLeftButtonDown"
                                                                    VerticalAlignment="Center"
                                                                    Margin="12,0,0,0"/>
                                                     </Grid>
 
+                                                    <!-- Exact VLC Transport + Utility + Wedge Volume -->
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
@@ -773,63 +803,222 @@
                                                         </Grid.ColumnDefinitions>
 
                                                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <Button Height="34"
-                                                                    Padding="12,0"
-                                                                    Style="{StaticResource OutlinePillButtonStyle}"
-                                                                    Click="PlayerSkipBack_Click">
-                                                                <TextBlock Text="-10s" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                            </Button>
-
-                                                            <Button Height="36"
-                                                                    Padding="18,0"
-                                                                    Margin="8,0"
-                                                                    Style="{StaticResource DarkPillButtonStyle}"
+                                                            <!-- 1. Play / Pause -->
+                                                            <Button Style="{StaticResource VlcPrimaryPlayButtonStyle}"
+                                                                    Margin="0,0,6,0"
+                                                                    ToolTip="Play / Pause (Space)"
                                                                     Click="PlayerPlayPause_Click">
-                                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                    <Viewbox Width="12" Height="12" Margin="0,0,7,0" VerticalAlignment="Center">
-                                                                        <Canvas Width="24" Height="24">
-                                                                            <Path x:Name="FullscreenPlayPauseIcon"
-                                                                                  Data="M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z"
-                                                                                  Fill="{StaticResource TextOnDarkBrush}"/>
-                                                                        </Canvas>
-                                                                    </Viewbox>
-                                                                    <TextBlock x:Name="FullscreenPlayPauseLabel" Text="Pause" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                                </StackPanel>
+                                                                <Viewbox Width="14" Height="14">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path x:Name="FullscreenPlayPauseIcon"
+                                                                              Data="{StaticResource VlcPauseGeometry}"
+                                                                              Fill="{StaticResource TextOnDarkBrush}"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
                                                             </Button>
 
-                                                            <Button Height="34"
-                                                                    Padding="12,0"
-                                                                    Style="{StaticResource OutlinePillButtonStyle}"
-                                                                    Click="PlayerSkipForward_Click">
-                                                                <TextBlock Text="+10s" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            <!-- 2. Previous Video -->
+                                                            <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Previous Video"
+                                                                    Click="PlayerPreviousMedia_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcPrevMediaGeometry}"
+                                                                              Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
                                                             </Button>
 
-                                                            <Button Height="34"
-                                                                    Padding="12,0"
-                                                                    Margin="8,0,0,0"
-                                                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                                            <!-- 3. Rewind 10s -->
+                                                            <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Rewind 10s (Left)"
+                                                                    Click="PlayerSkipBack_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcRewindGeometry}"
+                                                                              Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Button>
+
+                                                            <!-- 4. Stop -->
+                                                            <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Stop"
                                                                     Click="PlayerStop_Click">
-                                                                <TextBlock Text="Stop" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                                <Viewbox Width="14" Height="14">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcStopGeometry}"
+                                                                              Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
                                                             </Button>
+
+                                                            <!-- 5. Forward 10s -->
+                                                            <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Forward 10s (Right)"
+                                                                    Click="PlayerSkipForward_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcForwardGeometry}"
+                                                                              Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Button>
+
+                                                            <!-- 6. Next Video -->
+                                                            <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Next Video"
+                                                                    Click="PlayerNextMedia_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcNextMediaGeometry}"
+                                                                              Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Button>
+
+                                                            <Border Width="1" Height="18" Background="{StaticResource DividerBrush}" Margin="6,0" VerticalAlignment="Center"/>
+
+                                                            <!-- 7. Exit Fullscreen -->
+                                                            <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Exit Fullscreen (Esc)"
+                                                                    Click="FullscreenButton_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcFullscreenExitGeometry}"
+                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                              StrokeThickness="2"
+                                                                              StrokeLineJoin="Round"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Button>
+
+                                                            <!-- 8. Audio Sync & EQ Drawer -->
+                                                            <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Audio Sync &amp; Device Equalizer"
+                                                                    Click="QuickSyncHudButton_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcEqualizerGeometry}"
+                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                              StrokeThickness="1.9"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Button>
+
+                                                            <!-- 9. Videos Playlist -->
+                                                            <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Media Library / Playlist"
+                                                                    Click="BackToLibraryButton_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcPlaylistGeometry}"
+                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                              StrokeThickness="1.9"
+                                                                              StrokeLineJoin="Round"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"
+                                                                              Fill="Transparent"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Button>
+
+                                                            <Border Width="1" Height="18" Background="{StaticResource DividerBrush}" Margin="6,0" VerticalAlignment="Center"/>
+
+                                                            <!-- 10. Subtitles -->
+                                                            <Button x:Name="FullscreenSubtitleTrackButton"
+                                                                    Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Subtitle Tracks"
+                                                                    Click="FullscreenSubtitleTrackButton_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcSubtitlesGeometry}"
+                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                              StrokeThickness="1.8"
+                                                                              StrokeLineJoin="Round"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"
+                                                                              Fill="Transparent"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Button>
+
+                                                            <!-- 11. Audio Track -->
+                                                            <Button x:Name="FullscreenAudioTrackButton"
+                                                                    Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Audio Tracks"
+                                                                    Click="FullscreenAudioTrackButton_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcAudioTrackGeometry}"
+                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                              StrokeThickness="1.8"
+                                                                              StrokeLineJoin="Round"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"
+                                                                              Fill="Transparent"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </Button>
+
+                                                            <!-- 12. Loop -->
+                                                            <ToggleButton x:Name="FullscreenLoopToggle"
+                                                                          Style="{StaticResource VlcTransportToggleStyle}"
+                                                                          ToolTip="Loop Current Video"
+                                                                          Checked="LoopToggle_Changed"
+                                                                          Unchecked="LoopToggle_Changed">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource VlcLoopGeometry}"
+                                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                                              StrokeThickness="1.85"
+                                                                              StrokeLineJoin="Round"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"
+                                                                              Fill="Transparent"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                            </ToggleButton>
                                                         </StackPanel>
 
+                                                        <!-- Classic VLC Right Volume Wedge -->
                                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <Button x:Name="FullscreenAudioTrackButton"
-                                                                    Height="34"
-                                                                    Padding="14,0"
-                                                                    Style="{StaticResource OutlinePillButtonStyle}"
-                                                                    Click="FullscreenAudioTrackButton_Click">
-                                                                <TextBlock Text="Audio Track" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                                    ToolTip="Mute / Unmute"
+                                                                    Click="PlayerMuteButton_Click">
+                                                                <Viewbox Width="15" Height="15">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path x:Name="FullscreenMuteIcon"
+                                                                              Data="{StaticResource VlcVolumeHighGeometry}"
+                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                              StrokeThickness="1.8"
+                                                                              StrokeLineJoin="Round"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"
+                                                                              Fill="Transparent"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
                                                             </Button>
 
-                                                            <Button x:Name="FullscreenSubtitleTrackButton"
-                                                                    Height="34"
-                                                                    Padding="14,0"
-                                                                    Margin="8,0,0,0"
-                                                                    Style="{StaticResource OutlinePillButtonStyle}"
-                                                                    Click="FullscreenSubtitleTrackButton_Click">
-                                                                <TextBlock Text="Subtitles" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                            </Button>
+                                                            <Slider x:Name="FullscreenMasterVolumeSlider"
+                                                                    Margin="4,0,8,0"
+                                                                    Value="68"
+                                                                    Style="{StaticResource VlcWedgeVolumeSliderStyle}"
+                                                                    ValueChanged="MasterVolumeSlider_ValueChanged"/>
+
+                                                            <TextBlock x:Name="FullscreenMasterVolumeText"
+                                                                       Text="68%"
+                                                                       Width="34"
+                                                                       TextAlignment="Right"
+                                                                       FontSize="11"
+                                                                       FontWeight="SemiBold"
+                                                                       Typography.NumeralAlignment="Tabular"
+                                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                                       VerticalAlignment="Center"/>
                                                         </StackPanel>
                                                     </Grid>
                                                 </StackPanel>
@@ -976,14 +1165,14 @@
                             </Border>
                         </Grid>
 
-                        <!-- Bottom Transport Bar (Warm-stone inset pill controls) -->
+                        <!-- Bottom Transport Bar (Exact VLC-Twin Transport Bar + Wedge Volume) -->
                         <Border x:Name="PlayerTransportBar"
                                 Grid.Row="2"
                                 Background="{StaticResource CardBackgroundBrush}"
-                                Padding="24,10,24,16">
+                                Padding="24,10,24,14">
                             <StackPanel>
                                 <!-- Seek Timeline -->
-                                <Grid Margin="0,0,0,10">
+                                <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
@@ -995,15 +1184,14 @@
                                                Text="00:00"
                                                FontSize="11.5"
                                                FontWeight="SemiBold"
+                                               Typography.NumeralAlignment="Tabular"
                                                Foreground="{StaticResource TextPrimaryBrush}"
                                                VerticalAlignment="Center"
                                                Margin="0,0,12,0"/>
 
                                     <Slider x:Name="PlayerSeekSlider"
                                             Grid.Column="1"
-                                            Style="{StaticResource VolumeSliderStyle}"
-                                            Minimum="0"
-                                            Maximum="1000"
+                                            Style="{StaticResource VlcSeekSliderStyle}"
                                             PreviewMouseLeftButtonDown="PlayerSeekSlider_PreviewMouseLeftButtonDown"
                                             PreviewMouseLeftButtonUp="PlayerSeekSlider_PreviewMouseLeftButtonUp"/>
 
@@ -1012,12 +1200,16 @@
                                                Text="00:00"
                                                FontSize="11.5"
                                                FontWeight="Medium"
+                                               Typography.NumeralAlignment="Tabular"
                                                Foreground="{StaticResource TextSecondaryBrush}"
+                                               Cursor="Hand"
+                                               ToolTip="Click to toggle Remaining / Total time"
+                                               MouseLeftButtonDown="PlayerTotalTime_MouseLeftButtonDown"
                                                VerticalAlignment="Center"
                                                Margin="12,0,0,0"/>
                                 </Grid>
 
-                                <!-- Playback & Track Controls -->
+                                <!-- Exact VLC Transport Cluster + Utility Icons + Wedge Volume -->
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -1025,64 +1217,226 @@
                                     </Grid.ColumnDefinitions>
 
                                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Height="34"
-                                                Padding="12,0"
-                                                Style="{StaticResource OutlinePillButtonStyle}"
-                                                Click="PlayerSkipBack_Click">
-                                            <TextBlock Text="-10s" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                        </Button>
-
+                                        <!-- 1. Play / Pause -->
                                         <Button x:Name="PlayerPlayPauseButton"
-                                                Height="36"
-                                                Padding="18,0"
-                                                Margin="8,0"
-                                                Style="{StaticResource DarkPillButtonStyle}"
+                                                Style="{StaticResource VlcPrimaryPlayButtonStyle}"
+                                                Margin="0,0,6,0"
+                                                ToolTip="Play / Pause (Space)"
                                                 Click="PlayerPlayPause_Click">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Viewbox Width="12" Height="12" Margin="0,0,7,0" VerticalAlignment="Center">
-                                                    <Canvas Width="24" Height="24">
-                                                        <Path x:Name="PlayerPlayPauseIcon"
-                                                              Data="M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z"
-                                                              Fill="{StaticResource TextOnDarkBrush}"/>
-                                                    </Canvas>
-                                                </Viewbox>
-                                                <TextBlock x:Name="PlayerPlayPauseLabel" Text="Pause" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                            </StackPanel>
+                                            <Viewbox Width="14" Height="14">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path x:Name="PlayerPlayPauseIcon"
+                                                          Data="{StaticResource VlcPauseGeometry}"
+                                                          Fill="{StaticResource TextOnDarkBrush}"/>
+                                                </Canvas>
+                                            </Viewbox>
                                         </Button>
 
-                                        <Button Height="34"
-                                                Padding="12,0"
-                                                Style="{StaticResource OutlinePillButtonStyle}"
-                                                Click="PlayerSkipForward_Click">
-                                            <TextBlock Text="+10s" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <!-- 2. Previous Video -->
+                                        <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Previous Video"
+                                                Click="PlayerPreviousMedia_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcPrevMediaGeometry}"
+                                                          Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                </Canvas>
+                                            </Viewbox>
                                         </Button>
 
-                                        <Button Height="34"
-                                                Padding="12,0"
-                                                Margin="8,0,0,0"
-                                                Style="{StaticResource OutlinePillButtonStyle}"
+                                        <!-- 3. Rewind 10s -->
+                                        <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Rewind 10s (Left)"
+                                                Click="PlayerSkipBack_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcRewindGeometry}"
+                                                          Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+
+                                        <!-- 4. Stop -->
+                                        <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Stop"
                                                 Click="PlayerStop_Click">
-                                            <TextBlock Text="Stop" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            <Viewbox Width="14" Height="14">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcStopGeometry}"
+                                                          Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                </Canvas>
+                                            </Viewbox>
                                         </Button>
+
+                                        <!-- 5. Forward 10s -->
+                                        <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Forward 10s (Right)"
+                                                Click="PlayerSkipForward_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcForwardGeometry}"
+                                                          Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+
+                                        <!-- 6. Next Video -->
+                                        <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Next Video"
+                                                Click="PlayerNextMedia_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcNextMediaGeometry}"
+                                                          Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+
+                                        <Border Width="1" Height="18" Background="{StaticResource DividerBrush}" Margin="6,0" VerticalAlignment="Center"/>
+
+                                        <!-- 7. Fullscreen -->
+                                        <Button x:Name="FullscreenButton"
+                                                Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Fullscreen (F)"
+                                                Click="FullscreenButton_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path x:Name="PlayerFullscreenIcon"
+                                                          Data="{StaticResource VlcFullscreenEnterGeometry}"
+                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                          StrokeThickness="2"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+
+                                        <!-- 8. Audio Sync & EQ Drawer -->
+                                        <Button x:Name="QuickSyncHudButton"
+                                                Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Audio Sync &amp; Device Equalizer"
+                                                Click="QuickSyncHudButton_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcEqualizerGeometry}"
+                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                          StrokeThickness="1.9"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+
+                                        <!-- 9. Media Library / Playlist -->
+                                        <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Media Library / Playlist"
+                                                Click="BackToLibraryButton_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcPlaylistGeometry}"
+                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                          StrokeThickness="1.9"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          Fill="Transparent"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+
+                                        <Border Width="1" Height="18" Background="{StaticResource DividerBrush}" Margin="6,0" VerticalAlignment="Center"/>
+
+                                        <!-- 10. Subtitles -->
+                                        <Button x:Name="SubtitleTrackButton"
+                                                Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Subtitle Tracks"
+                                                Click="SubtitleTrackButton_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcSubtitlesGeometry}"
+                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                          StrokeThickness="1.8"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          Fill="Transparent"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+
+                                        <!-- 11. Audio Track -->
+                                        <Button x:Name="AudioTrackButton"
+                                                Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Audio Tracks"
+                                                Click="AudioTrackButton_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcAudioTrackGeometry}"
+                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                          StrokeThickness="1.8"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          Fill="Transparent"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+
+                                        <!-- 12. Loop -->
+                                        <ToggleButton x:Name="PlayerLoopToggle"
+                                                      Style="{StaticResource VlcTransportToggleStyle}"
+                                                      ToolTip="Loop Current Video"
+                                                      Checked="LoopToggle_Changed"
+                                                      Unchecked="LoopToggle_Changed">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="{StaticResource VlcLoopGeometry}"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                          StrokeThickness="1.85"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          Fill="Transparent"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </ToggleButton>
                                     </StackPanel>
 
+                                    <!-- Classic VLC Right Volume Wedge -->
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button x:Name="AudioTrackButton"
-                                                Height="34"
-                                                Padding="14,0"
-                                                Style="{StaticResource OutlinePillButtonStyle}"
-                                                Click="AudioTrackButton_Click">
-                                            <TextBlock Text="Audio Track" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        <Button Style="{StaticResource VlcTransportIconButtonStyle}"
+                                                ToolTip="Mute / Unmute"
+                                                Click="PlayerMuteButton_Click">
+                                            <Viewbox Width="15" Height="15">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path x:Name="PlayerMuteIcon"
+                                                          Data="{StaticResource VlcVolumeHighGeometry}"
+                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                          StrokeThickness="1.8"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          Fill="Transparent"/>
+                                                </Canvas>
+                                            </Viewbox>
                                         </Button>
 
-                                        <Button x:Name="SubtitleTrackButton"
-                                                Height="34"
-                                                Padding="14,0"
-                                                Margin="8,0,0,0"
-                                                Style="{StaticResource OutlinePillButtonStyle}"
-                                                Click="SubtitleTrackButton_Click">
-                                            <TextBlock Text="Subtitles" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                        </Button>
+                                        <Slider x:Name="PlayerMasterVolumeSlider"
+                                                Margin="4,0,8,0"
+                                                Value="68"
+                                                Style="{StaticResource VlcWedgeVolumeSliderStyle}"
+                                                ValueChanged="MasterVolumeSlider_ValueChanged"/>
+
+                                        <TextBlock x:Name="PlayerMasterVolumeText"
+                                                   Text="68%"
+                                                   Width="34"
+                                                   TextAlignment="Right"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Typography.NumeralAlignment="Tabular"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
