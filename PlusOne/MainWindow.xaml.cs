@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -30,11 +32,13 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<AudioDeviceItem> _managedDevices = [];
     private readonly DispatcherTimer _islandCollapseTimer;
     private readonly IAudioDeviceService _audioDeviceService;
+    private readonly IAudioSyncEngine _audioSyncEngine;
     private readonly IMediaLibraryService _mediaLibraryService;
     private IReadOnlyList<AudioDeviceItem> _availableDevices = [];
     private string _selectedFolderPath = string.Empty;
     private UniformGrid? _deviceCardsUniformGrid;
     private bool _isIslandExpanded;
+    private bool _isTogglingStream;
 
     public MainWindow()
     {
@@ -44,8 +48,13 @@ public partial class MainWindow : Window
         DeviceCardsItemsControl.ItemsSource = _managedDevices;
 
         _audioDeviceService = new AudioDeviceService();
+        _audioSyncEngine = new AudioSyncEngine();
         _mediaLibraryService = new MediaLibraryService();
+
         _audioDeviceService.DevicesChanged += AudioDeviceService_DevicesChanged;
+        _audioSyncEngine.StreamingStateChanged += AudioSyncEngine_StreamingStateChanged;
+        _audioSyncEngine.EngineError += AudioSyncEngine_EngineError;
+
         RefreshAudioDevices(autoPopulateManaged: true);
 
         _islandCollapseTimer = new DispatcherTimer
@@ -62,6 +71,15 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _audioDeviceService.DevicesChanged -= AudioDeviceService_DevicesChanged;
+            _audioSyncEngine.StreamingStateChanged -= AudioSyncEngine_StreamingStateChanged;
+            _audioSyncEngine.EngineError -= AudioSyncEngine_EngineError;
+
+            foreach (AudioDeviceItem device in _managedDevices)
+            {
+                device.PropertyChanged -= ManagedDevice_PropertyChanged;
+            }
+
+            _audioSyncEngine.Dispose();
             _audioDeviceService.Dispose();
         };
     }
@@ -255,6 +273,52 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() => RefreshAudioDevices(autoPopulateManaged: false));
     }
 
+    private void AudioSyncEngine_StreamingStateChanged(object? sender, bool isStreaming)
+    {
+        Dispatcher.BeginInvoke(() => UpdateSharingVisualState(isStreaming));
+    }
+
+    private void AudioSyncEngine_EngineError(object? sender, string message)
+    {
+        Dispatcher.BeginInvoke(() =>
+            MessageBox.Show(this, message, "PlusOne Audio Engine", MessageBoxButton.OK, MessageBoxImage.Warning));
+    }
+
+    private void ManagedDevice_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not AudioDeviceItem device || !_audioSyncEngine.IsStreaming)
+        {
+            return;
+        }
+
+        if (e.PropertyName is nameof(AudioDeviceItem.EffectiveVolume) or nameof(AudioDeviceItem.IsMuted))
+        {
+            _audioSyncEngine.UpdateDeviceVolume(device.DeviceId, device.EffectiveVolume);
+        }
+        else if (e.PropertyName == nameof(AudioDeviceItem.SyncOffsetMs))
+        {
+            _audioSyncEngine.UpdateDeviceSyncOffset(device.DeviceId, device.SyncOffsetMs);
+        }
+    }
+
+    private void AddManagedDevice(AudioDeviceItem device)
+    {
+        device.PropertyChanged -= ManagedDevice_PropertyChanged;
+        device.PropertyChanged += ManagedDevice_PropertyChanged;
+        _managedDevices.Add(device);
+    }
+
+    private void RemoveManagedDeviceAt(int index)
+    {
+        AudioDeviceItem device = _managedDevices[index];
+        device.PropertyChanged -= ManagedDevice_PropertyChanged;
+        _managedDevices.RemoveAt(index);
+        if (_audioSyncEngine.IsStreaming)
+        {
+            _audioSyncEngine.RemoveDevice(device.DeviceId);
+        }
+    }
+
     private void RefreshAudioDevices(bool autoPopulateManaged)
     {
         _availableDevices = _audioDeviceService.GetOutputDevices();
@@ -262,10 +326,14 @@ public partial class MainWindow : Window
 
         if (autoPopulateManaged)
         {
-            _managedDevices.Clear();
+            for (int i = _managedDevices.Count - 1; i >= 0; i--)
+            {
+                RemoveManagedDeviceAt(i);
+            }
+
             foreach (AudioDeviceItem device in _availableDevices)
             {
-                _managedDevices.Add(device);
+                AddManagedDevice(device);
             }
 
             // Pre-fill up to 2 slots if real devices are already active on startup.
@@ -282,7 +350,7 @@ public partial class MainWindow : Window
             {
                 if (!availableById.ContainsKey(_managedDevices[i].DeviceId))
                 {
-                    _managedDevices.RemoveAt(i);
+                    RemoveManagedDeviceAt(i);
                 }
             }
 
@@ -290,7 +358,7 @@ public partial class MainWindow : Window
             {
                 if (!_managedDevices.Any(m => string.Equals(m.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase)))
                 {
-                    _managedDevices.Add(device);
+                    AddManagedDevice(device);
                 }
             }
 
@@ -326,15 +394,26 @@ public partial class MainWindow : Window
         label.Text = managedInstance.Name;
         label.Foreground = (Brush)FindResource("TextPrimaryBrush");
         label.FontWeight = FontWeights.SemiBold;
+
+        if (_audioSyncEngine.IsStreaming)
+        {
+            _audioSyncEngine.AddDevice(managedInstance);
+        }
     }
 
     private void ClearSlot(int slotIndex)
     {
+        AudioDeviceItem? previous = _pairedSlots[slotIndex];
         _pairedSlots[slotIndex] = null;
         TextBlock label = _deviceNameLabels[slotIndex];
         label.Text = "Name";
         label.Foreground = (Brush)FindResource("TextSlotMutedBrush");
         label.FontWeight = FontWeights.Normal;
+
+        if (previous is not null && _audioSyncEngine.IsStreaming)
+        {
+            _audioSyncEngine.RemoveDevice(previous.DeviceId);
+        }
     }
 
     private AudioDeviceItem EnsureManagedDevice(AudioDeviceItem device)
@@ -347,14 +426,39 @@ public partial class MainWindow : Window
             return existing;
         }
 
-        _managedDevices.Add(device);
+        AddManagedDevice(device);
         return device;
     }
 
     private void UpdateIslandStatus()
     {
         int connectedCount = _pairedSlots.Count(slot => slot is not null);
-        IslandStatusText.Text = $"{connectedCount} paired";
+        IslandStatusText.Text = _audioSyncEngine.IsStreaming
+            ? $"{connectedCount} paired • Live"
+            : $"{connectedCount} paired";
+    }
+
+    private void UpdateSharingVisualState(bool isStreaming)
+    {
+        string labelText = isStreaming ? "Stop Sharing" : "Start Sharing";
+        Geometry iconGeometry = Geometry.Parse(isStreaming ? "M6,6 H18 V18 H6 Z" : "M8,5 V19 L19,12 Z");
+        Brush buttonBackground = isStreaming
+            ? new SolidColorBrush(Color.FromRgb(0x05, 0x96, 0x69))
+            : (Brush)FindResource("PrimaryDarkBrush");
+
+        ShareAudioLabel.Text = labelText;
+        ShareAudioIcon.Data = iconGeometry;
+        ShareAudioButton.Background = buttonBackground;
+
+        DeviceManagerShareLabel.Text = labelText;
+        DeviceManagerShareIcon.Data = iconGeometry;
+        DeviceManagerShareButton.Background = buttonBackground;
+
+        IslandStatusDot.Fill = isStreaming
+            ? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81))
+            : (Brush)FindResource("CardBackgroundBrush");
+
+        UpdateIslandStatus();
     }
 
     private void BrowseButton_Click(object sender, RoutedEventArgs e)
@@ -403,7 +507,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void WatchVideoButton_Click(object sender, RoutedEventArgs e)
+    private async void WatchVideoButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: VideoFileItem video })
         {
@@ -413,6 +517,11 @@ public partial class MainWindow : Window
         try
         {
             _mediaLibraryService.LaunchVideo(video.FullPath);
+
+            if (!_audioSyncEngine.IsStreaming)
+            {
+                await StartSharingAsync(silentIfSingleDefault: true);
+            }
         }
         catch (Exception ex)
         {
@@ -423,6 +532,69 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+    }
+
+    private async void ShareAudioButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isTogglingStream)
+        {
+            return;
+        }
+
+        _isTogglingStream = true;
+        ShareAudioButton.IsEnabled = false;
+        DeviceManagerShareButton.IsEnabled = false;
+
+        try
+        {
+            if (_audioSyncEngine.IsStreaming)
+            {
+                await _audioSyncEngine.StopAsync();
+            }
+            else
+            {
+                await StartSharingAsync(silentIfSingleDefault: false);
+            }
+        }
+        finally
+        {
+            ShareAudioButton.IsEnabled = true;
+            DeviceManagerShareButton.IsEnabled = true;
+            _isTogglingStream = false;
+        }
+    }
+
+    private async Task StartSharingAsync(bool silentIfSingleDefault)
+    {
+        List<AudioDeviceItem> targets = _pairedSlots
+            .Where(s => s is not null)
+            .Cast<AudioDeviceItem>()
+            .ToList();
+
+        if (targets.Count == 0)
+        {
+            targets = _managedDevices.ToList();
+        }
+
+        AudioDeviceItem? defaultCapture = _audioDeviceService.GetDefaultOutputDevice();
+        bool hasSecondaryTarget = targets.Any(
+            t => defaultCapture is null || !string.Equals(t.DeviceId, defaultCapture.DeviceId, StringComparison.OrdinalIgnoreCase));
+
+        if (targets.Count == 0 || !hasSecondaryTarget)
+        {
+            if (!silentIfSingleDefault)
+            {
+                MessageBox.Show(
+                    this,
+                    "Your default audio device already plays system audio directly.\n\nConnect and select at least one secondary audio device (such as Bluetooth earbuds or USB headphones) to mirror audio.",
+                    "PlusOne — Select Secondary Device",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            return;
+        }
+
+        await _audioSyncEngine.StartAsync(targets, defaultCapture?.DeviceId);
     }
 
     private void MoreOptionsButton_Click(object sender, RoutedEventArgs e)
@@ -548,7 +720,14 @@ public partial class MainWindow : Window
                 {
                     Header = $"Add {device.Name}  •  {device.ConnectionType}"
                 };
-                addItem.Click += (_, _) => _managedDevices.Add(device);
+                addItem.Click += (_, _) =>
+                {
+                    AddManagedDevice(device);
+                    if (_audioSyncEngine.IsStreaming)
+                    {
+                        _audioSyncEngine.AddDevice(device);
+                    }
+                };
                 menu.Items.Add(addItem);
             }
             menu.Items.Add(new Separator());
@@ -571,7 +750,11 @@ public partial class MainWindow : Window
     {
         if (sender is Button { Tag: AudioDeviceItem device })
         {
-            _managedDevices.Remove(device);
+            int index = _managedDevices.IndexOf(device);
+            if (index >= 0)
+            {
+                RemoveManagedDeviceAt(index);
+            }
 
             for (int i = 0; i < _pairedSlots.Length; i++)
             {
