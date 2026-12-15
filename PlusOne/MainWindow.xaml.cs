@@ -30,7 +30,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<AudioDeviceItem> _managedDevices = [];
     private readonly DispatcherTimer _islandCollapseTimer;
     private readonly IAudioDeviceService _audioDeviceService;
+    private readonly IMediaLibraryService _mediaLibraryService;
     private IReadOnlyList<AudioDeviceItem> _availableDevices = [];
+    private string _selectedFolderPath = string.Empty;
     private UniformGrid? _deviceCardsUniformGrid;
     private bool _isIslandExpanded;
 
@@ -42,6 +44,7 @@ public partial class MainWindow : Window
         DeviceCardsItemsControl.ItemsSource = _managedDevices;
 
         _audioDeviceService = new AudioDeviceService();
+        _mediaLibraryService = new MediaLibraryService();
         _audioDeviceService.DevicesChanged += AudioDeviceService_DevicesChanged;
         RefreshAudioDevices(autoPopulateManaged: true);
 
@@ -364,8 +367,61 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
         {
-            SelectedFolderText.Text = dialog.FolderName;
-            SelectedFolderText.Foreground = (Brush)FindResource("TextPrimaryBrush");
+            LoadVideoFolder(dialog.FolderName);
+        }
+    }
+
+    private void RescanFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_selectedFolderPath))
+        {
+            LoadVideoFolder(_selectedFolderPath);
+        }
+    }
+
+    private void LoadVideoFolder(string folderPath)
+    {
+        _selectedFolderPath = folderPath;
+        SelectedFolderText.Text = folderPath;
+        SelectedFolderText.Foreground = (Brush)FindResource("TextPrimaryBrush");
+
+        IReadOnlyList<VideoFileItem> videos = _mediaLibraryService.GetVideosInFolder(folderPath);
+        VideoFilesItemsControl.ItemsSource = videos;
+
+        if (videos.Count > 0)
+        {
+            EmptyFolderPrompt.Visibility = Visibility.Collapsed;
+            VideoLibraryPanel.Visibility = Visibility.Visible;
+            VideoCountText.Text = videos.Count == 1 ? "1 video" : $"{videos.Count} videos";
+        }
+        else
+        {
+            VideoLibraryPanel.Visibility = Visibility.Collapsed;
+            EmptyFolderPrompt.Visibility = Visibility.Visible;
+            FolderPromptTitle.Text = "No Videos Found";
+            FolderPromptSubtitle.Text = "This folder does not contain any supported video files (.mp4, .mkv, .avi, .mov, .webm)";
+        }
+    }
+
+    private void WatchVideoButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: VideoFileItem video })
+        {
+            return;
+        }
+
+        try
+        {
+            _mediaLibraryService.LaunchVideo(video.FullPath);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Unable to open video: {ex.Message}",
+                "PlusOne",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
     }
 

@@ -191,8 +191,9 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Centered Prompt -->
-                <StackPanel Grid.Row="0"
+                <!-- Centered Prompt (Shown when no folder or no videos found) -->
+                <StackPanel x:Name="EmptyFolderPrompt"
+                            Grid.Row="0"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Margin="28,24,28,12">
@@ -208,19 +209,153 @@
                         </Canvas>
                     </Viewbox>
 
-                    <TextBlock Text="Select Folder"
+                    <TextBlock x:Name="FolderPromptTitle"
+                               Text="Select Folder"
                                FontSize="22"
                                FontWeight="SemiBold"
                                Foreground="{StaticResource TextPrimaryBrush}"
                                HorizontalAlignment="Center"
                                Margin="0,10,0,0"/>
 
-                    <TextBlock Text="Choose a folder containing your video files"
+                    <TextBlock x:Name="FolderPromptSubtitle"
+                               Text="Choose a folder containing your video files"
                                FontSize="12.5"
                                Foreground="{StaticResource TextSecondaryBrush}"
                                HorizontalAlignment="Center"
                                Margin="0,6,0,0"/>
                 </StackPanel>
+
+                <!-- Discovered Video Files List (Shown when folder contains videos) -->
+                <Grid x:Name="VideoLibraryPanel"
+                      Grid.Row="0"
+                      Margin="28,22,28,14"
+                      Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Videos in Folder"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center"/>
+                            <Border Margin="10,0,0,0"
+                                    CornerRadius="10"
+                                    Padding="10,3"
+                                    Background="{StaticResource InsetSurfaceBrush}"
+                                    BorderBrush="{StaticResource InsetBorderBrush}"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="VideoCountText"
+                                           Text="0 videos"
+                                           FontSize="11.5"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                            </Border>
+                        </StackPanel>
+
+                        <Button Grid.Column="1"
+                                Height="32"
+                                Padding="12,0"
+                                Style="{StaticResource OutlinePillButtonStyle}"
+                                Click="RescanFolderButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <Viewbox Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="{StaticResource SyncIconGeometry}"
+                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                              StrokeThickness="1.9"
+                                              StrokeLineJoin="Round"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              Fill="Transparent"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="Rescan" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <ScrollViewer Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="VideoFilesItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,8"
+                                            Background="{StaticResource InsetSurfaceBrush}"
+                                            BorderBrush="{StaticResource InsetBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="12"
+                                            Padding="14,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0"
+                                                    Width="34"
+                                                    Height="34"
+                                                    CornerRadius="10"
+                                                    Background="{StaticResource CardBackgroundBrush}"
+                                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    VerticalAlignment="Center"
+                                                    Margin="0,0,12,0">
+                                                <Viewbox Width="14" Height="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M8,5 V19 L19,12 Z"
+                                                              Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                    </Canvas>
+                                                </Viewbox>
+                                            </Border>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding FileName}"
+                                                           FontSize="13.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding MetadataSummary}"
+                                                           FontSize="11.5"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                                           Margin="0,2,0,0"/>
+                                            </StackPanel>
+
+                                            <Button Grid.Column="2"
+                                                    Height="32"
+                                                    Padding="14,0"
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource DarkPillButtonStyle}"
+                                                    Tag="{Binding}"
+                                                    Click="WatchVideoButton_Click">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                    <Viewbox Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                        <Canvas Width="24" Height="24">
+                                                            <Path Data="M8,5 V19 L19,12 Z"
+                                                                  Fill="{StaticResource TextOnDarkBrush}"/>
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <TextBlock Text="Watch" FontSize="12" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
 
                 <!-- Bottom Folder Path Bar + Browse Button -->
                 <Grid Grid.Row="1" Margin="28,0,28,26">
