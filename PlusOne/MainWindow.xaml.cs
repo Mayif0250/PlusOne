@@ -60,6 +60,7 @@ public partial class MainWindow : Window
     private VlcMediaPlayer.LibVLCAudioDrainCb? _vlcAudioDrainCb;
     private byte[] _vlcAudioScratch = Array.Empty<byte>();
     private bool _isSeekingSlider;
+    private bool _isTheaterMode;
     private bool _isFullscreen;
     private WindowState _preFullscreenWindowState = WindowState.Normal;
 
@@ -238,12 +239,11 @@ public partial class MainWindow : Window
             SetFullscreen(false);
         }
 
-        if (PlayerViewBorder.Visibility == Visibility.Visible && _mediaPlayer?.IsPlaying == true)
+        if (InlinePlayerPanel.Visibility == Visibility.Visible && _mediaPlayer?.IsPlaying == true)
         {
             _mediaPlayer.Pause();
         }
 
-        PlayerViewBorder.Visibility = Visibility.Collapsed;
         SettingsViewBorder.Visibility = Visibility.Collapsed;
 
         switch (tabName)
@@ -601,13 +601,21 @@ public partial class MainWindow : Window
         if (videos.Count > 0)
         {
             EmptyFolderPrompt.Visibility = Visibility.Collapsed;
-            VideoLibraryPanel.Visibility = Visibility.Visible;
+            if (InlinePlayerPanel.Visibility != Visibility.Visible)
+            {
+                VideoLibraryPanel.Visibility = Visibility.Visible;
+                FolderPathBarGrid.Visibility = Visibility.Visible;
+            }
             VideoCountText.Text = videos.Count == 1 ? "1 video" : $"{videos.Count} videos";
         }
         else
         {
             VideoLibraryPanel.Visibility = Visibility.Collapsed;
-            EmptyFolderPrompt.Visibility = Visibility.Visible;
+            if (InlinePlayerPanel.Visibility != Visibility.Visible)
+            {
+                EmptyFolderPrompt.Visibility = Visibility.Visible;
+                FolderPathBarGrid.Visibility = Visibility.Visible;
+            }
             FolderPromptTitle.Text = "No Videos Found";
             FolderPromptSubtitle.Text = "This folder does not contain any supported video files (.mp4, .mkv, .avi, .mov, .webm)";
         }
@@ -782,15 +790,19 @@ public partial class MainWindow : Window
         PlayerCurrentTimeText.Text = "00:00";
         PlayerTotalTimeText.Text = "00:00";
 
-        HomeViewGrid.Visibility = Visibility.Collapsed;
+        HomeViewGrid.Visibility = Visibility.Visible;
         DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
         ContactUsViewBorder.Visibility = Visibility.Collapsed;
         SettingsViewBorder.Visibility = Visibility.Collapsed;
 
-        if (PlayerViewBorder.Visibility != Visibility.Visible)
+        EmptyFolderPrompt.Visibility = Visibility.Collapsed;
+        VideoLibraryPanel.Visibility = Visibility.Collapsed;
+        FolderPathBarGrid.Visibility = Visibility.Collapsed;
+
+        if (InlinePlayerPanel.Visibility != Visibility.Visible)
         {
-            PlayerViewBorder.Visibility = Visibility.Visible;
-            AnimatePageEntrance(PlayerViewBorder, PlayerViewTransform);
+            InlinePlayerPanel.Visibility = Visibility.Visible;
+            AnimatePageEntrance(InlinePlayerPanel, PlayerViewTransform);
         }
 
         using var media = new Media(_libVlc, new Uri(video.FullPath));
@@ -861,10 +873,29 @@ public partial class MainWindow : Window
             SetFullscreen(false);
         }
 
+        if (_isTheaterMode)
+        {
+            SetTheaterMode(false);
+        }
+
         _mediaPlayer?.Stop();
         if (_audioSyncEngine.IsDirectPcmMode)
         {
             await _audioSyncEngine.StopAsync();
+        }
+
+        InlinePlayerPanel.Visibility = Visibility.Collapsed;
+        FolderPathBarGrid.Visibility = Visibility.Visible;
+
+        if (VideoFilesItemsControl.Items.Count > 0)
+        {
+            EmptyFolderPrompt.Visibility = Visibility.Collapsed;
+            VideoLibraryPanel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            VideoLibraryPanel.Visibility = Visibility.Collapsed;
+            EmptyFolderPrompt.Visibility = Visibility.Visible;
         }
 
         HomeNavButton.IsChecked = true;
@@ -1029,6 +1060,18 @@ public partial class MainWindow : Window
             : Visibility.Visible;
     }
 
+    private void TheaterModeButton_Click(object sender, RoutedEventArgs e) => SetTheaterMode(!_isTheaterMode);
+
+    private void SetTheaterMode(bool theater)
+    {
+        _isTheaterMode = theater;
+        if (!_isFullscreen)
+        {
+            BluetoothDevicesCardBorder.Visibility = theater ? Visibility.Collapsed : Visibility.Visible;
+        }
+        TheaterModeButtonText.Text = theater ? "Collapse" : "Expand";
+    }
+
     private void FullscreenButton_Click(object sender, RoutedEventArgs e) => SetFullscreen(!_isFullscreen);
     private void PlayerVideoView_MouseDoubleClick(object sender, MouseButtonEventArgs e) => SetFullscreen(!_isFullscreen);
 
@@ -1045,12 +1088,14 @@ public partial class MainWindow : Window
         {
             _preFullscreenWindowState = WindowState;
             TopNavGrid.Visibility = Visibility.Collapsed;
+            BluetoothDevicesCardBorder.Visibility = Visibility.Collapsed;
             RootLayoutGrid.Margin = new Thickness(0);
-            Grid.SetRow(PlayerViewBorder, 0);
-            Grid.SetRowSpan(PlayerViewBorder, 2);
-            PlayerViewBorder.Margin = new Thickness(0);
-            PlayerViewBorder.CornerRadius = new CornerRadius(0);
-            PlayerViewBorder.BorderThickness = new Thickness(0);
+            Grid.SetRow(HomeViewGrid, 0);
+            Grid.SetRowSpan(HomeViewGrid, 2);
+            HomeTopCardBorder.Margin = new Thickness(0);
+            HomeTopCardBorder.CornerRadius = new CornerRadius(0);
+            HomeTopCardBorder.BorderThickness = new Thickness(0);
+            InlinePlayerPanel.CornerRadius = new CornerRadius(0);
             WindowStyle = WindowStyle.None;
             WindowState = WindowState.Maximized;
             FullscreenButtonText.Text = "Exit Fullscreen (Esc)";
@@ -1061,18 +1106,20 @@ public partial class MainWindow : Window
             WindowState = _preFullscreenWindowState;
             TopNavGrid.Visibility = Visibility.Visible;
             RootLayoutGrid.Margin = new Thickness(36, 20, 36, 24);
-            Grid.SetRow(PlayerViewBorder, 1);
-            Grid.SetRowSpan(PlayerViewBorder, 1);
-            PlayerViewBorder.Margin = new Thickness(0, 18, 0, 0);
-            PlayerViewBorder.CornerRadius = new CornerRadius(22);
-            PlayerViewBorder.BorderThickness = new Thickness(1);
+            Grid.SetRow(HomeViewGrid, 1);
+            Grid.SetRowSpan(HomeViewGrid, 1);
+            HomeTopCardBorder.Margin = new Thickness(0, 18, 0, 0);
+            HomeTopCardBorder.CornerRadius = new CornerRadius(22);
+            HomeTopCardBorder.BorderThickness = new Thickness(1);
+            InlinePlayerPanel.CornerRadius = new CornerRadius(21);
+            BluetoothDevicesCardBorder.Visibility = _isTheaterMode ? Visibility.Collapsed : Visibility.Visible;
             FullscreenButtonText.Text = "Fullscreen (F)";
         }
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (PlayerViewBorder.Visibility != Visibility.Visible)
+        if (HomeViewGrid.Visibility != Visibility.Visible || InlinePlayerPanel.Visibility != Visibility.Visible)
         {
             return;
         }
@@ -1381,7 +1428,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (PlayerViewBorder.Visibility == Visibility.Visible && _mediaPlayer?.IsPlaying == true)
+        if (InlinePlayerPanel.Visibility == Visibility.Visible && _mediaPlayer?.IsPlaying == true)
         {
             _mediaPlayer.Pause();
         }
@@ -1391,7 +1438,6 @@ public partial class MainWindow : Window
         HomeViewGrid.Visibility = Visibility.Collapsed;
         DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
         ContactUsViewBorder.Visibility = Visibility.Collapsed;
-        PlayerViewBorder.Visibility = Visibility.Collapsed;
         SettingsViewBorder.Visibility = Visibility.Visible;
         AnimatePageEntrance(SettingsViewBorder, SettingsTransform);
     }
@@ -1591,6 +1637,19 @@ public partial class MainWindow : Window
         _selectedFolderPath = string.Empty;
         _appSettings.LastVideoFolder = string.Empty;
         _settingsService.Save(_appSettings);
+
+        _mediaPlayer?.Stop();
+        if (_audioSyncEngine.IsDirectPcmMode)
+        {
+            _ = _audioSyncEngine.StopAsync();
+        }
+
+        InlinePlayerPanel.Visibility = Visibility.Collapsed;
+        FolderPathBarGrid.Visibility = Visibility.Visible;
+        if (_isTheaterMode)
+        {
+            SetTheaterMode(false);
+        }
 
         SelectedFolderText.Text = "No folder selected";
         SelectedFolderText.Foreground = (Brush)FindResource("TextSecondaryBrush");
