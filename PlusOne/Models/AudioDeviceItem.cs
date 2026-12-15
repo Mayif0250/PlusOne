@@ -12,6 +12,7 @@ namespace PlusOne.Models;
 public sealed class AudioDeviceItem : INotifyPropertyChanged
 {
     private double _volume;
+    private double _lastAudibleVolume;
     private bool _isMuted;
     private int _syncOffsetMs;
     private bool _isConnected;
@@ -31,6 +32,7 @@ public sealed class AudioDeviceItem : INotifyPropertyChanged
         IsDefault = isDefault;
         _isConnected = isConnected;
         _volume = Math.Clamp(volume, 0, 100);
+        _lastAudibleVolume = _volume > 0 ? _volume : 68;
     }
 
     public string DeviceId { get; }
@@ -65,20 +67,25 @@ public sealed class AudioDeviceItem : INotifyPropertyChanged
     /// </summary>
     public double RawVolume => _volume;
 
+    public bool IsEffectivelyMuted => _isMuted || _volume <= 0;
+
     public double EffectiveVolume
     {
         get => _isMuted ? 0 : _volume;
         set
         {
             _volume = Math.Clamp(value, 0, 100);
-            if (_volume > 0 && _isMuted)
+            if (_volume > 0)
             {
-                _isMuted = false;
-                OnPropertyChanged(nameof(IsMuted));
-                OnPropertyChanged(nameof(MuteButtonBackground));
-                OnPropertyChanged(nameof(MuteIconBrush));
+                _lastAudibleVolume = _volume;
+                if (_isMuted)
+                {
+                    _isMuted = false;
+                    OnPropertyChanged(nameof(IsMuted));
+                }
             }
             OnPropertyChanged();
+            NotifyMuteVisualsChanged();
         }
     }
 
@@ -87,20 +94,64 @@ public sealed class AudioDeviceItem : INotifyPropertyChanged
         get => _isMuted;
         set
         {
-            if (_isMuted == value) return;
+            if (!value && _volume <= 0)
+            {
+                _volume = _lastAudibleVolume > 0 ? _lastAudibleVolume : 68;
+            }
+            if (_isMuted == value && (value || _volume > 0)) return;
             _isMuted = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(EffectiveVolume));
-            OnPropertyChanged(nameof(MuteButtonBackground));
-            OnPropertyChanged(nameof(MuteIconBrush));
+            NotifyMuteVisualsChanged();
         }
     }
 
+    public void ToggleMuteSmart()
+    {
+        if (IsEffectivelyMuted)
+        {
+            _isMuted = false;
+            if (_volume <= 0)
+            {
+                _volume = _lastAudibleVolume > 0 ? _lastAudibleVolume : 68;
+            }
+        }
+        else
+        {
+            if (_volume > 0)
+            {
+                _lastAudibleVolume = _volume;
+            }
+            _isMuted = true;
+        }
+
+        OnPropertyChanged(nameof(IsMuted));
+        OnPropertyChanged(nameof(EffectiveVolume));
+        NotifyMuteVisualsChanged();
+    }
+
     public Brush MuteButtonBackground => (Brush)Application.Current.FindResource(
-        _isMuted ? "PrimaryDarkBrush" : "InsetSurfaceBrush");
+        IsEffectivelyMuted ? "PrimaryDarkBrush" : "CardBackgroundBrush");
 
     public Brush MuteIconBrush => (Brush)Application.Current.FindResource(
-        _isMuted ? "TextOnDarkBrush" : "PrimaryDarkBrush");
+        IsEffectivelyMuted ? "TextOnDarkBrush" : "PrimaryDarkBrush");
+
+    public Geometry MuteIconGeometry => (Geometry)Application.Current.FindResource(
+        IsEffectivelyMuted ? "VlcVolumeMuteGeometry" : "VlcVolumeHighGeometry");
+
+    public string MuteToolTip => IsEffectivelyMuted ? "Unmute device" : "Mute device";
+
+    public string VolumePercentLabel => IsEffectivelyMuted ? "Muted" : $"{Math.Round(_volume):0}%";
+
+    private void NotifyMuteVisualsChanged()
+    {
+        OnPropertyChanged(nameof(IsEffectivelyMuted));
+        OnPropertyChanged(nameof(MuteButtonBackground));
+        OnPropertyChanged(nameof(MuteIconBrush));
+        OnPropertyChanged(nameof(MuteIconGeometry));
+        OnPropertyChanged(nameof(MuteToolTip));
+        OnPropertyChanged(nameof(VolumePercentLabel));
+    }
 
     public int SyncOffsetMs
     {

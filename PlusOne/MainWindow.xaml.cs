@@ -28,10 +28,10 @@ namespace PlusOne;
 /// </summary>
 public partial class MainWindow : Window
 {
-    private const double IslandCollapsedWidth = 244;
-    private const double IslandExpandedWidth = 412;
-    private const double IslandCollapsedHeight = 40;
-    private const double IslandExpandedHeight = 48;
+    private const double IslandCollapsedWidth = 256;
+    private const double IslandExpandedWidth = 432;
+    private const double IslandCollapsedHeight = 38;
+    private const double IslandExpandedHeight = 46;
 
     private readonly TextBlock[] _deviceNameLabels;
     private readonly AudioDeviceItem?[] _pairedSlots = new AudioDeviceItem?[4];
@@ -50,6 +50,12 @@ public partial class MainWindow : Window
     private bool _isIslandExpanded;
     private bool _isTogglingStream;
     private bool _isLoadingSettingsUi;
+    private bool _isSyncingNavState;
+    private string _lastMainTab = "Home";
+    private ContextMenu? _activeContextMenu;
+    private FrameworkElement? _suppressReopenOwner;
+    private long _suppressReopenTick;
+    private readonly HashSet<FrameworkElement> _hookedDropdownOwners = [];
 
     private LibVLC? _libVlc;
     private VlcMediaPlayer? _mediaPlayer;
@@ -110,7 +116,7 @@ public partial class MainWindow : Window
 
         _islandCollapseTimer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromMilliseconds(180)
+            Interval = TimeSpan.FromMilliseconds(260)
         };
         _islandCollapseTimer.Tick += (_, _) =>
         {
@@ -185,6 +191,25 @@ public partial class MainWindow : Window
         }
     }
 
+    private void DynamicIslandBorder_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width <= 0 || e.NewSize.Height <= 0)
+        {
+            return;
+        }
+
+        double outerRadius = e.NewSize.Height / 2.0;
+        DynamicIslandBorder.CornerRadius = new CornerRadius(outerRadius);
+
+        double innerWidth = Math.Max(0, e.NewSize.Width - 2);
+        double innerHeight = Math.Max(0, e.NewSize.Height - 2);
+        double innerRadius = Math.Max(0, outerRadius - 1);
+        IslandClipContainer.Clip = new RectangleGeometry(
+            new Rect(0, 0, innerWidth, innerHeight),
+            innerRadius,
+            innerRadius);
+    }
+
     private void SetIslandExpanded(bool expanded)
     {
         if (_isIslandExpanded == expanded)
@@ -194,43 +219,182 @@ public partial class MainWindow : Window
 
         _isIslandExpanded = expanded;
 
-        var morphDuration = TimeSpan.FromMilliseconds(expanded ? 280 : 220);
-        IEasingFunction ease = expanded
-            ? new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.22 }
-            : new CubicEase { EasingMode = EasingMode.EaseOut };
+        double targetWidth = expanded ? IslandExpandedWidth : IslandCollapsedWidth;
+        double targetHeight = expanded ? IslandExpandedHeight : IslandCollapsedHeight;
 
-        var widthAnim = new DoubleAnimation(expanded ? IslandExpandedWidth : IslandCollapsedWidth, morphDuration)
+        var widthAnim = new DoubleAnimationUsingKeyFrames();
+        var heightAnim = new DoubleAnimationUsingKeyFrames();
+
+        if (expanded)
         {
-            EasingFunction = ease
-        };
-        var heightAnim = new DoubleAnimation(expanded ? IslandExpandedHeight : IslandCollapsedHeight, morphDuration)
+            // Calm, silky Apple Dynamic Island spring bloom
+            widthAnim.KeyFrames.Add(new SplineDoubleKeyFrame(
+                targetWidth + 8,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(310)),
+                new KeySpline(0.16, 1.0, 0.30, 1.0)));
+            widthAnim.KeyFrames.Add(new SplineDoubleKeyFrame(
+                targetWidth,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(580)),
+                new KeySpline(0.28, 0.0, 0.22, 1.0)));
+
+            heightAnim.KeyFrames.Add(new SplineDoubleKeyFrame(
+                targetHeight + 2,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(310)),
+                new KeySpline(0.16, 1.0, 0.30, 1.0)));
+            heightAnim.KeyFrames.Add(new SplineDoubleKeyFrame(
+                targetHeight,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(580)),
+                new KeySpline(0.28, 0.0, 0.22, 1.0)));
+
+            PulseIslandShell(1.022, 1.018, 290, 560);
+        }
+        else
         {
-            EasingFunction = ease
-        };
+            // Calm unhurried tuck back to resting capsule
+            widthAnim.KeyFrames.Add(new SplineDoubleKeyFrame(
+                targetWidth,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(480)),
+                new KeySpline(0.20, 1.0, 0.32, 1.0)));
+
+            heightAnim.KeyFrames.Add(new SplineDoubleKeyFrame(
+                targetHeight,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(480)),
+                new KeySpline(0.20, 1.0, 0.32, 1.0)));
+
+            PulseIslandShell(0.985, 0.985, 210, 450);
+        }
 
         DynamicIslandBorder.BeginAnimation(WidthProperty, widthAnim);
         DynamicIslandBorder.BeginAnimation(HeightProperty, heightAnim);
-        DynamicIslandBorder.CornerRadius = new CornerRadius(expanded ? IslandExpandedHeight / 2 : IslandCollapsedHeight / 2);
 
         UIElement incoming = expanded ? IslandExpandedView : IslandCompactView;
         UIElement outgoing = expanded ? IslandCompactView : IslandExpandedView;
+        ScaleTransform incomingScale = expanded ? IslandExpandedScaleTransform : IslandCompactScaleTransform;
+        ScaleTransform outgoingScale = expanded ? IslandCompactScaleTransform : IslandExpandedScaleTransform;
 
-        outgoing.Visibility = Visibility.Collapsed;
-        outgoing.BeginAnimation(OpacityProperty, null);
-        outgoing.Opacity = 0;
+        var contentEase = new QuinticEase { EasingMode = EasingMode.EaseOut };
+
+        var fadeOut = new DoubleAnimation(outgoing.Opacity, 0, TimeSpan.FromMilliseconds(expanded ? 220 : 190))
+        {
+            EasingFunction = contentEase
+        };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (_isIslandExpanded == expanded)
+            {
+                outgoing.Visibility = Visibility.Collapsed;
+            }
+        };
+        outgoing.BeginAnimation(OpacityProperty, fadeOut);
+        outgoingScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.92, TimeSpan.FromMilliseconds(220)) { EasingFunction = contentEase });
+        outgoingScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.92, TimeSpan.FromMilliseconds(220)) { EasingFunction = contentEase });
 
         incoming.Visibility = Visibility.Visible;
+        incoming.IsHitTestVisible = true;
+        incoming.BeginAnimation(OpacityProperty, null);
+        incomingScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        incomingScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         incoming.Opacity = 0;
-        incoming.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
+        incomingScale.ScaleX = 0.92;
+        incomingScale.ScaleY = 0.92;
+
+        var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(expanded ? 340 : 320))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(expanded ? 80 : 70),
+            EasingFunction = contentEase
+        };
+        var scaleInX = new DoubleAnimation(0.92, 1, TimeSpan.FromMilliseconds(expanded ? 420 : 380))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(expanded ? 50 : 40),
+            EasingFunction = contentEase
+        };
+        var scaleInY = new DoubleAnimation(0.92, 1, TimeSpan.FromMilliseconds(expanded ? 420 : 380))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(expanded ? 50 : 40),
+            EasingFunction = contentEase
+        };
+
+        incoming.BeginAnimation(OpacityProperty, fadeIn);
+        incomingScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleInX);
+        incomingScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleInY);
     }
 
-    private void NavTab_Checked(object sender, RoutedEventArgs e)
+    private void PulseIslandShell(double peakX, double peakY, int peakMs, int settleMs)
     {
-        if (IslandActiveLabel is null || IslandActiveIcon is null || sender is not RadioButton { Tag: string tabName })
+        if (IslandShellScaleTransform is null)
         {
             return;
         }
 
+        var scaleXAnim = new DoubleAnimationUsingKeyFrames();
+        scaleXAnim.KeyFrames.Add(new SplineDoubleKeyFrame(peakX, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(peakMs)), new KeySpline(0.22, 1.0, 0.36, 1.0)));
+        scaleXAnim.KeyFrames.Add(new SplineDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(settleMs)), new KeySpline(0.28, 0.0, 0.25, 1.0)));
+
+        var scaleYAnim = new DoubleAnimationUsingKeyFrames();
+        scaleYAnim.KeyFrames.Add(new SplineDoubleKeyFrame(peakY, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(peakMs)), new KeySpline(0.22, 1.0, 0.36, 1.0)));
+        scaleYAnim.KeyFrames.Add(new SplineDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(settleMs)), new KeySpline(0.28, 0.0, 0.25, 1.0)));
+
+        IslandShellScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, scaleXAnim);
+        IslandShellScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleYAnim);
+    }
+
+    private void PulseDynamicIslandNotice()
+    {
+        if (!IsLoaded || _isIslandExpanded)
+        {
+            return;
+        }
+
+        PulseIslandShell(1.045, 1.03, 130, 320);
+    }
+
+    private void SetIslandLiveWaveform(bool active)
+    {
+        if (IslandLiveWaveform is null || IslandStatusDot is null)
+        {
+            return;
+        }
+
+        if (active)
+        {
+            IslandStatusDot.Visibility = Visibility.Collapsed;
+            IslandLiveWaveform.Visibility = Visibility.Visible;
+
+            StartWaveformBarAnimation(WaveBar1Scale, 0.35, 1.0, 460, 0);
+            StartWaveformBarAnimation(WaveBar2Scale, 0.95, 0.28, 380, 110);
+            StartWaveformBarAnimation(WaveBar3Scale, 0.42, 0.92, 520, 200);
+        }
+        else
+        {
+            WaveBar1Scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            WaveBar2Scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            WaveBar3Scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            IslandLiveWaveform.Visibility = Visibility.Collapsed;
+            IslandStatusDot.Visibility = Visibility.Visible;
+        }
+    }
+
+    private static void StartWaveformBarAnimation(ScaleTransform target, double from, double to, int durationMs, int delayMs)
+    {
+        var anim = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(durationMs))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(delayMs),
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        target.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+    }
+
+    private void NavTab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_isSyncingNavState || IslandActiveLabel is null || IslandActiveIcon is null ||
+            sender is not RadioButton { Tag: string tabName })
+        {
+            return;
+        }
+
+        _lastMainTab = tabName;
         IslandActiveLabel.Text = tabName;
 
         string geometryKey = tabName switch
@@ -241,6 +405,8 @@ public partial class MainWindow : Window
         };
 
         IslandActiveIcon.Data = (Geometry)FindResource(geometryKey);
+        SettingsButton?.ClearValue(BackgroundProperty);
+        SettingsButton?.ClearValue(BorderBrushProperty);
 
         if (HomeViewGrid is null || DeviceManagerViewBorder is null || ContactUsViewBorder is null || SettingsViewBorder is null)
         {
@@ -249,6 +415,24 @@ public partial class MainWindow : Window
 
         ShowActiveTabPage(tabName);
     }
+
+    private void SetVideoStageRenderActive(bool active)
+    {
+        if (PlayerVideoView is null || VideoViewOverlayGrid is null)
+        {
+            return;
+        }
+
+        PlayerVideoView.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        VideoViewOverlayGrid.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        VideoViewOverlayGrid.IsHitTestVisible = active;
+    }
+
+    private bool IsVideoPlayerStageActive() =>
+        HomeViewGrid.Visibility == Visibility.Visible &&
+        InlinePlayerPanel.Visibility == Visibility.Visible &&
+        SettingsViewBorder.Visibility != Visibility.Visible &&
+        _currentVideo is not null;
 
     private void ShowActiveTabPage(string tabName)
     {
@@ -267,6 +451,7 @@ public partial class MainWindow : Window
         switch (tabName)
         {
             case "Device Manager":
+                SetVideoStageRenderActive(false);
                 HomeViewGrid.Visibility = Visibility.Collapsed;
                 ContactUsViewBorder.Visibility = Visibility.Collapsed;
                 if (DeviceManagerViewBorder.Visibility != Visibility.Visible)
@@ -277,6 +462,7 @@ public partial class MainWindow : Window
                 break;
 
             case "Contact Us":
+                SetVideoStageRenderActive(false);
                 HomeViewGrid.Visibility = Visibility.Collapsed;
                 DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
                 if (ContactUsViewBorder.Visibility != Visibility.Visible)
@@ -294,6 +480,7 @@ public partial class MainWindow : Window
                     HomeViewGrid.Visibility = Visibility.Visible;
                     AnimatePageEntrance(HomeViewGrid, HomeViewTransform);
                 }
+                SetVideoStageRenderActive(InlinePlayerPanel.Visibility == Visibility.Visible && _currentVideo is not null);
                 break;
         }
     }
@@ -576,6 +763,7 @@ public partial class MainWindow : Window
         IslandStatusText.Text = _audioSyncEngine.IsStreaming
             ? $"{connectedCount} paired • Live"
             : $"{connectedCount} paired";
+        PulseDynamicIslandNotice();
     }
 
     private void UpdateSharingVisualState(bool isStreaming)
@@ -598,6 +786,7 @@ public partial class MainWindow : Window
             ? new SolidColorBrush(Color.FromRgb(0x10, 0xB9, 0x81))
             : (Brush)FindResource("CardBackgroundBrush");
 
+        SetIslandLiveWaveform(isStreaming);
         UpdateIslandStatus();
     }
 
@@ -825,8 +1014,83 @@ public partial class MainWindow : Window
         externalItem.Click += (_, _) => SetPlaybackMode(useBuiltIn: false);
         menu.Items.Add(externalItem);
 
-        menu.PlacementTarget = PlaybackTargetButton;
-        menu.Placement = PlacementMode.Bottom;
+        OpenToggleableContextMenu(menu, PlaybackTargetButton, PlacementMode.Bottom);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out NativePoint lpPoint);
+
+    private static bool IsPointerOverElement(FrameworkElement element)
+    {
+        if (!element.IsVisible || PresentationSource.FromVisual(element) is null)
+        {
+            return false;
+        }
+
+        if (!GetCursorPos(out NativePoint screenPt))
+        {
+            return element.IsMouseOver;
+        }
+
+        Point local = element.PointFromScreen(new Point(screenPt.X, screenPt.Y));
+        return local.X >= 0 && local.X <= element.ActualWidth &&
+               local.Y >= 0 && local.Y <= element.ActualHeight;
+    }
+
+    private void OpenToggleableContextMenu(ContextMenu menu, FrameworkElement owner, PlacementMode placement)
+    {
+        if (ReferenceEquals(_suppressReopenOwner, owner) &&
+            Environment.TickCount64 - _suppressReopenTick < 500)
+        {
+            _suppressReopenOwner = null;
+            return;
+        }
+
+        _suppressReopenOwner = null;
+
+        if (_activeContextMenu is { IsOpen: true } existing)
+        {
+            existing.IsOpen = false;
+        }
+
+        if (_hookedDropdownOwners.Add(owner))
+        {
+            owner.MouseLeave += (_, _) =>
+            {
+                if (ReferenceEquals(_suppressReopenOwner, owner))
+                {
+                    _suppressReopenOwner = null;
+                }
+            };
+        }
+
+        void OnMenuClosed(object s, RoutedEventArgs args)
+        {
+            menu.Closed -= OnMenuClosed;
+            if (ReferenceEquals(_activeContextMenu, menu))
+            {
+                _activeContextMenu = null;
+            }
+
+            // Use physical screen cursor coordinates because WPF clears/defers IsMouseOver while ContextMenu holds capture
+            if (IsPointerOverElement(owner))
+            {
+                _suppressReopenOwner = owner;
+                _suppressReopenTick = Environment.TickCount64;
+            }
+        }
+
+        menu.Closed += OnMenuClosed;
+        _activeContextMenu = menu;
+        menu.PlacementTarget = owner;
+        menu.Placement = placement;
         menu.IsOpen = true;
     }
 
@@ -1086,6 +1350,7 @@ public partial class MainWindow : Window
         EmptyFolderPrompt.Visibility = Visibility.Collapsed;
         VideoLibraryPanel.Visibility = Visibility.Collapsed;
         FolderPathBarGrid.Visibility = Visibility.Collapsed;
+        SetVideoStageRenderActive(true);
 
         if (InlinePlayerPanel.Visibility != Visibility.Visible)
         {
@@ -1222,6 +1487,9 @@ public partial class MainWindow : Window
         }
 
         _mediaPlayer?.Stop();
+        _currentVideo = null;
+        SetVideoStageRenderActive(false);
+
         if (_audioSyncEngine.IsDirectPcmMode)
         {
             await _audioSyncEngine.StopAsync();
@@ -1557,9 +1825,7 @@ public partial class MainWindow : Window
             menu.Items.Add(new MenuItem { Header = "No alternate audio tracks", IsEnabled = false });
         }
 
-        menu.PlacementTarget = placementTarget;
-        menu.Placement = PlacementMode.Top;
-        menu.IsOpen = true;
+        OpenToggleableContextMenu(menu, placementTarget, PlacementMode.Top);
     }
 
     private void SubtitleTrackButton_Click(object sender, RoutedEventArgs e) => ShowSubtitleTrackMenu(SubtitleTrackButton);
@@ -1593,9 +1859,7 @@ public partial class MainWindow : Window
             menu.Items.Add(new MenuItem { Header = "No subtitle tracks available", IsEnabled = false });
         }
 
-        menu.PlacementTarget = placementTarget;
-        menu.Placement = PlacementMode.Top;
-        menu.IsOpen = true;
+        OpenToggleableContextMenu(menu, placementTarget, PlacementMode.Top);
     }
 
     private void QuickSyncHudButton_Click(object sender, RoutedEventArgs e)
@@ -1693,6 +1957,11 @@ public partial class MainWindow : Window
 
     private void SetFullscreen(bool fullscreen)
     {
+        if (fullscreen && !IsVideoPlayerStageActive())
+        {
+            return;
+        }
+
         if (_isFullscreen == fullscreen)
         {
             return;
@@ -1784,7 +2053,7 @@ public partial class MainWindow : Window
 
     private void VideoViewOverlayGrid_MouseMove(object sender, MouseEventArgs e)
     {
-        if (!_isFullscreen)
+        if (!_isFullscreen || !IsVideoPlayerStageActive())
         {
             return;
         }
@@ -1813,6 +2082,11 @@ public partial class MainWindow : Window
 
     private void VideoViewOverlayGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (!IsVideoPlayerStageActive())
+        {
+            return;
+        }
+
         var source = e.OriginalSource as DependencyObject;
         if (source is not null &&
             (IsDescendantOf(source, FullscreenTopHud) || IsDescendantOf(source, FullscreenBottomHud)))
@@ -1920,7 +2194,7 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (HomeViewGrid.Visibility != Visibility.Visible || InlinePlayerPanel.Visibility != Visibility.Visible)
+        if (!IsVideoPlayerStageActive())
         {
             return;
         }
@@ -2027,9 +2301,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        MoreOptionsButton.ContextMenu.PlacementTarget = MoreOptionsButton;
-        MoreOptionsButton.ContextMenu.Placement = PlacementMode.Bottom;
-        MoreOptionsButton.ContextMenu.IsOpen = true;
+        OpenToggleableContextMenu(MoreOptionsButton.ContextMenu, MoreOptionsButton, PlacementMode.Bottom);
     }
 
     private void DeviceSlotButton_Click(object sender, RoutedEventArgs e)
@@ -2091,9 +2363,7 @@ public partial class MainWindow : Window
         btSettingsItem.Click += (_, _) => AudioDeviceService.OpenWindowsBluetoothSettings();
         pickerMenu.Items.Add(btSettingsItem);
 
-        pickerMenu.PlacementTarget = slotButton;
-        pickerMenu.Placement = PlacementMode.Bottom;
-        pickerMenu.IsOpen = true;
+        OpenToggleableContextMenu(pickerMenu, slotButton, PlacementMode.Bottom);
     }
 
     private void ScanDevicesMenuItem_Click(object sender, RoutedEventArgs e)
@@ -2164,9 +2434,7 @@ public partial class MainWindow : Window
         btItem.Click += (_, _) => AudioDeviceService.OpenWindowsBluetoothSettings();
         menu.Items.Add(btItem);
 
-        menu.PlacementTarget = ManageDevicesButton;
-        menu.Placement = PlacementMode.Bottom;
-        menu.IsOpen = true;
+        OpenToggleableContextMenu(menu, ManageDevicesButton, PlacementMode.Bottom);
     }
 
     private void RemoveDeviceCard_Click(object sender, RoutedEventArgs e)
@@ -2196,7 +2464,7 @@ public partial class MainWindow : Window
     {
         if (sender is Button { Tag: AudioDeviceItem device })
         {
-            device.IsMuted = !device.IsMuted;
+            device.ToggleMuteSmart();
         }
     }
 
@@ -2234,7 +2502,25 @@ public partial class MainWindow : Window
             _mediaPlayer.Pause();
         }
 
+        SetVideoStageRenderActive(false);
         PopulateSettingsUi();
+
+        _isSyncingNavState = true;
+        try
+        {
+            HomeNavButton.IsChecked = false;
+            DeviceManagerNavButton.IsChecked = false;
+            ContactUsNavButton.IsChecked = false;
+            IslandActiveLabel.Text = "Settings";
+            IslandActiveIcon.Data = (Geometry)FindResource("GearIconGeometry");
+        }
+        finally
+        {
+            _isSyncingNavState = false;
+        }
+
+        SettingsButton.Background = (Brush)FindResource("InsetSurfaceHoverBrush");
+        SettingsButton.BorderBrush = (Brush)FindResource("PrimaryDarkBrush");
 
         HomeViewGrid.Visibility = Visibility.Collapsed;
         DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
@@ -2245,11 +2531,14 @@ public partial class MainWindow : Window
 
     private void CloseSettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        string activeTab = DeviceManagerNavButton.IsChecked == true ? "Device Manager"
-            : ContactUsNavButton.IsChecked == true ? "Contact Us"
-            : "Home";
+        RadioButton targetTab = _lastMainTab switch
+        {
+            "Device Manager" => DeviceManagerNavButton,
+            "Contact Us" => ContactUsNavButton,
+            _ => HomeNavButton
+        };
 
-        ShowActiveTabPage(activeTab);
+        targetTab.IsChecked = true;
     }
 
     private void PopulateSettingsUi()

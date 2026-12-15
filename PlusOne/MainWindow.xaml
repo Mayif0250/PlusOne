@@ -14,38 +14,52 @@
         TextOptions.TextFormattingMode="Ideal"
         PreviewKeyDown="Window_PreviewKeyDown">
 
-    <Grid x:Name="RootLayoutGrid" Margin="36,20,36,24">
+    <Grid x:Name="RootLayoutGrid" Margin="36,18,36,24">
         <Grid.RowDefinitions>
-            <RowDefinition Height="52"/>
+            <RowDefinition Height="56"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
         <!-- Top Dynamic Island Navbar & Settings Button -->
-        <Grid x:Name="TopNavGrid" Grid.Row="0" Height="52" Panel.ZIndex="10">
-            <!-- Centered Dynamic Island -->
+        <Grid x:Name="TopNavGrid" Grid.Row="0" Height="56" Panel.ZIndex="10">
+            <!-- Centered Apple-Inspired Dynamic Island -->
             <Border x:Name="DynamicIslandBorder"
-                    Width="244"
-                    Height="40"
-                    CornerRadius="20"
+                    Width="256"
+                    Height="38"
+                    CornerRadius="19"
+                    Padding="0"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Background="{StaticResource PrimaryDarkBrush}"
-                    Effect="{StaticResource PillShadowEffect}"
+                    Background="#0E0E10"
+                    BorderBrush="#2C2C30"
+                    BorderThickness="1"
+                    UseLayoutRounding="False"
+                    SnapsToDevicePixels="False"
+                    Effect="{StaticResource DynamicIslandShadowEffect}"
+                    RenderTransformOrigin="0.5,0.5"
                     Cursor="Hand"
-                    ClipToBounds="True"
+                    SizeChanged="DynamicIslandBorder_SizeChanged"
                     MouseEnter="DynamicIsland_MouseEnter"
                     MouseLeave="DynamicIsland_MouseLeave"
                     MouseLeftButtonUp="DynamicIsland_MouseLeftButtonUp">
-                <Grid>
+                <Border.RenderTransform>
+                    <ScaleTransform x:Name="IslandShellScaleTransform" ScaleX="1" ScaleY="1"/>
+                </Border.RenderTransform>
+                <!-- Clipped strictly to the exact stadium curve at every animation frame -->
+                <Grid x:Name="IslandClipContainer">
                     <!-- Compact Resting View -->
                     <Grid x:Name="IslandCompactView"
                           Margin="14,0,6,0"
+                          RenderTransformOrigin="0.5,0.5"
                           Visibility="Visible"
                           Opacity="1">
+                        <Grid.RenderTransform>
+                            <ScaleTransform x:Name="IslandCompactScaleTransform" ScaleX="1" ScaleY="1"/>
+                        </Grid.RenderTransform>
                         <StackPanel Orientation="Horizontal"
                                     HorizontalAlignment="Left"
                                     VerticalAlignment="Center">
-                            <Viewbox Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center">
+                            <Viewbox Width="13.5" Height="13.5" Margin="0,0,8,0" VerticalAlignment="Center">
                                 <Canvas Width="24" Height="24">
                                     <Path x:Name="IslandActiveIcon"
                                           Fill="{StaticResource TextOnDarkBrush}"
@@ -63,9 +77,11 @@
                         <Border x:Name="IslandStatusBadge"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
-                                Background="{StaticResource TextSecondaryBrush}"
+                                Background="#202024"
+                                BorderBrush="#2E2E34"
+                                BorderThickness="1"
                                 CornerRadius="13"
-                                Padding="10,4">
+                                Padding="9,3.5">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse x:Name="IslandStatusDot"
                                          Width="6"
@@ -73,11 +89,33 @@
                                          Fill="{StaticResource CardBackgroundBrush}"
                                          Margin="0,0,6,0"
                                          VerticalAlignment="Center"/>
+                                <!-- Live Equalizer Waveform Bars (Shown when streaming / playing) -->
+                                <StackPanel x:Name="IslandLiveWaveform"
+                                            Orientation="Horizontal"
+                                            VerticalAlignment="Center"
+                                            Margin="0,0,6,0"
+                                            Visibility="Collapsed">
+                                    <Border x:Name="WaveBar1" Width="2" Height="9" CornerRadius="1" Background="#10B981" Margin="0,0,1.5,0" RenderTransformOrigin="0.5,1">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="WaveBar1Scale" ScaleY="0.55"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                    <Border x:Name="WaveBar2" Width="2" Height="9" CornerRadius="1" Background="#10B981" Margin="0,0,1.5,0" RenderTransformOrigin="0.5,1">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="WaveBar2Scale" ScaleY="1.0"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                    <Border x:Name="WaveBar3" Width="2" Height="9" CornerRadius="1" Background="#10B981" RenderTransformOrigin="0.5,1">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="WaveBar3Scale" ScaleY="0.7"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </StackPanel>
                                 <TextBlock x:Name="IslandStatusText"
                                            Text="0 paired"
                                            FontSize="11.5"
                                            FontWeight="Medium"
-                                           Foreground="{StaticResource TextOnDarkBrush}"
+                                           Foreground="#EAE8E3"
                                            VerticalAlignment="Center"/>
                             </StackPanel>
                         </Border>
@@ -89,8 +127,12 @@
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 Margin="6,0"
+                                RenderTransformOrigin="0.5,0.5"
                                 Visibility="Collapsed"
                                 Opacity="0">
+                        <StackPanel.RenderTransform>
+                            <ScaleTransform x:Name="IslandExpandedScaleTransform" ScaleX="0.92" ScaleY="0.92"/>
+                        </StackPanel.RenderTransform>
                         <RadioButton x:Name="HomeNavButton"
                                      GroupName="MainNav"
                                      Tag="Home"
@@ -664,11 +706,14 @@
                                     CornerRadius="16"
                                     ClipToBounds="True">
                                 <vlc:VideoView x:Name="PlayerVideoView"
-                                               Background="#111111">
+                                               Background="#111111"
+                                               Visibility="Collapsed">
                                     <!-- Transparent overlay hosted in VideoView ForegroundWindow (handles fullscreen mouse/keys above HWND) -->
                                     <Grid x:Name="VideoViewOverlayGrid"
                                           Background="#01000000"
                                           Focusable="True"
+                                          Visibility="Collapsed"
+                                          IsHitTestVisible="False"
                                           MouseMove="VideoViewOverlayGrid_MouseMove"
                                           MouseLeftButtonDown="VideoViewOverlayGrid_MouseLeftButtonDown"
                                           PreviewKeyDown="Window_PreviewKeyDown">
@@ -833,10 +878,23 @@
                                                             <Button Style="{StaticResource VlcTransportIconButtonStyle}"
                                                                     ToolTip="Rewind 10s (Left)"
                                                                     Click="PlayerSkipBack_Click">
-                                                                <Viewbox Width="15" Height="15">
+                                                                <Viewbox Width="18" Height="18">
                                                                     <Canvas Width="24" Height="24">
                                                                         <Path Data="{StaticResource VlcRewindGeometry}"
-                                                                              Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                              StrokeThickness="1.9"
+                                                                              StrokeLineJoin="Round"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"
+                                                                              Fill="Transparent"/>
+                                                                        <TextBlock Text="10"
+                                                                                   Canvas.Left="0"
+                                                                                   Canvas.Top="7.5"
+                                                                                   Width="24"
+                                                                                   TextAlignment="Center"
+                                                                                   FontSize="7.8"
+                                                                                   FontWeight="Bold"
+                                                                                   Foreground="{StaticResource PrimaryDarkBrush}"/>
                                                                     </Canvas>
                                                                 </Viewbox>
                                                             </Button>
@@ -857,10 +915,23 @@
                                                             <Button Style="{StaticResource VlcTransportIconButtonStyle}"
                                                                     ToolTip="Forward 10s (Right)"
                                                                     Click="PlayerSkipForward_Click">
-                                                                <Viewbox Width="15" Height="15">
+                                                                <Viewbox Width="18" Height="18">
                                                                     <Canvas Width="24" Height="24">
                                                                         <Path Data="{StaticResource VlcForwardGeometry}"
-                                                                              Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                              StrokeThickness="1.9"
+                                                                              StrokeLineJoin="Round"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"
+                                                                              Fill="Transparent"/>
+                                                                        <TextBlock Text="10"
+                                                                                   Canvas.Left="0"
+                                                                                   Canvas.Top="7.5"
+                                                                                   Width="24"
+                                                                                   TextAlignment="Center"
+                                                                                   FontSize="7.8"
+                                                                                   FontWeight="Bold"
+                                                                                   Foreground="{StaticResource PrimaryDarkBrush}"/>
                                                                     </Canvas>
                                                                 </Viewbox>
                                                             </Button>
@@ -1089,11 +1160,12 @@
                                                                         Height="30"
                                                                         Background="{Binding MuteButtonBackground}"
                                                                         Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                                        ToolTip="{Binding MuteToolTip}"
                                                                         Tag="{Binding}"
                                                                         Click="ToggleMute_Click">
                                                                     <Viewbox Width="13" Height="13">
                                                                         <Canvas Width="24" Height="24">
-                                                                            <Path Data="{StaticResource MuteIconGeometry}"
+                                                                            <Path Data="{Binding MuteIconGeometry}"
                                                                                   Stroke="{Binding MuteIconBrush}"
                                                                                   StrokeThickness="1.8"
                                                                                   StrokeLineJoin="Round"
@@ -1248,10 +1320,23 @@
                                         <Button Style="{StaticResource VlcTransportIconButtonStyle}"
                                                 ToolTip="Rewind 10s (Left)"
                                                 Click="PlayerSkipBack_Click">
-                                            <Viewbox Width="15" Height="15">
+                                            <Viewbox Width="18" Height="18">
                                                 <Canvas Width="24" Height="24">
                                                     <Path Data="{StaticResource VlcRewindGeometry}"
-                                                          Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                          StrokeThickness="1.9"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          Fill="Transparent"/>
+                                                    <TextBlock Text="10"
+                                                               Canvas.Left="0"
+                                                               Canvas.Top="7.5"
+                                                               Width="24"
+                                                               TextAlignment="Center"
+                                                               FontSize="7.8"
+                                                               FontWeight="Bold"
+                                                               Foreground="{StaticResource PrimaryDarkBrush}"/>
                                                 </Canvas>
                                             </Viewbox>
                                         </Button>
@@ -1272,10 +1357,23 @@
                                         <Button Style="{StaticResource VlcTransportIconButtonStyle}"
                                                 ToolTip="Forward 10s (Right)"
                                                 Click="PlayerSkipForward_Click">
-                                            <Viewbox Width="15" Height="15">
+                                            <Viewbox Width="18" Height="18">
                                                 <Canvas Width="24" Height="24">
                                                     <Path Data="{StaticResource VlcForwardGeometry}"
-                                                          Fill="{StaticResource PrimaryDarkBrush}"/>
+                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                          StrokeThickness="1.9"
+                                                          StrokeLineJoin="Round"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          Fill="Transparent"/>
+                                                    <TextBlock Text="10"
+                                                               Canvas.Left="0"
+                                                               Canvas.Top="7.5"
+                                                               Width="24"
+                                                               TextAlignment="Center"
+                                                               FontSize="7.8"
+                                                               FontWeight="Bold"
+                                                               Foreground="{StaticResource PrimaryDarkBrush}"/>
                                                 </Canvas>
                                             </Viewbox>
                                         </Button>
@@ -1964,77 +2062,58 @@
                                                 </Button>
                                             </Grid>
 
-                                            <!-- Volume Bar + Mute Button -->
-                                            <Grid Margin="0,18,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
+                                            <!-- Unified Volume Bar + Interactive Speaker/Mute Toggle -->
+                                            <Border Margin="0,18,0,0"
+                                                    Height="44"
+                                                    Background="{StaticResource InsetSurfaceBrush}"
+                                                    BorderBrush="{StaticResource InsetBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="22"
+                                                    Padding="5,0,14,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
 
-                                                <Border Grid.Column="0"
-                                                        Height="44"
-                                                        Background="{StaticResource InsetSurfaceBrush}"
-                                                        BorderBrush="{StaticResource InsetBorderBrush}"
-                                                        BorderThickness="1"
-                                                        CornerRadius="22"
-                                                        Padding="5,0,16,0">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                        </Grid.ColumnDefinitions>
+                                                    <Button Grid.Column="0"
+                                                            Width="34"
+                                                            Height="34"
+                                                            Background="{Binding MuteButtonBackground}"
+                                                            Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                            ToolTip="{Binding MuteToolTip}"
+                                                            Tag="{Binding}"
+                                                            Click="ToggleMute_Click">
+                                                        <Viewbox Width="14" Height="14">
+                                                            <Canvas Width="24" Height="24">
+                                                                <Path Data="{Binding MuteIconGeometry}"
+                                                                      Stroke="{Binding MuteIconBrush}"
+                                                                      StrokeThickness="1.85"
+                                                                      StrokeLineJoin="Round"
+                                                                      StrokeStartLineCap="Round"
+                                                                      StrokeEndLineCap="Round"
+                                                                      Fill="Transparent"/>
+                                                            </Canvas>
+                                                        </Viewbox>
+                                                    </Button>
 
-                                                        <Border Grid.Column="0"
-                                                                Width="34"
-                                                                Height="34"
-                                                                CornerRadius="17"
-                                                                Background="{StaticResource CardBackgroundBrush}"
-                                                                BorderBrush="{StaticResource CardBorderBrush}"
-                                                                BorderThickness="1"
-                                                                VerticalAlignment="Center">
-                                                            <Path Width="14"
-                                                                  Height="14"
-                                                                  Stretch="Uniform"
-                                                                  HorizontalAlignment="Center"
-                                                                  VerticalAlignment="Center"
-                                                                  Data="{StaticResource VolumeIconGeometry}"
-                                                                  Stroke="{StaticResource PrimaryDarkBrush}"
-                                                                  StrokeThickness="1.8"
-                                                                  StrokeLineJoin="Round"
-                                                                  StrokeStartLineCap="Round"
-                                                                  StrokeEndLineCap="Round"
-                                                                  Fill="Transparent"/>
-                                                        </Border>
+                                                    <Slider Grid.Column="1"
+                                                            Margin="10,0,10,0"
+                                                            Style="{StaticResource VolumeSliderStyle}"
+                                                            Value="{Binding EffectiveVolume, Mode=TwoWay}"/>
 
-                                                        <Slider Grid.Column="1"
-                                                                Margin="12,0,0,0"
-                                                                Style="{StaticResource VolumeSliderStyle}"
-                                                                Value="{Binding EffectiveVolume, Mode=TwoWay}"/>
-                                                    </Grid>
-                                                </Border>
-
-                                                <Button Grid.Column="1"
-                                                        Margin="10,0,0,0"
-                                                        Width="44"
-                                                        Height="44"
-                                                        Background="{Binding MuteButtonBackground}"
-                                                        Style="{StaticResource SmallCircleIconButtonStyle}"
-                                                        ToolTip="Mute"
-                                                        Tag="{Binding}"
-                                                        Click="ToggleMute_Click">
-                                                    <Viewbox Width="16" Height="16">
-                                                        <Canvas Width="24" Height="24">
-                                                            <Path Data="{StaticResource MuteIconGeometry}"
-                                                                  Stroke="{Binding MuteIconBrush}"
-                                                                  StrokeThickness="1.8"
-                                                                  StrokeLineJoin="Round"
-                                                                  StrokeStartLineCap="Round"
-                                                                  StrokeEndLineCap="Round"
-                                                                  Fill="Transparent"/>
-                                                        </Canvas>
-                                                    </Viewbox>
-                                                </Button>
-                                            </Grid>
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{Binding VolumePercentLabel}"
+                                                               MinWidth="40"
+                                                               TextAlignment="Right"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Typography.NumeralAlignment="Tabular"
+                                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                                               VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
 
                                             <!-- Sync Control Bar -->
                                             <Border Margin="0,14,0,0"
