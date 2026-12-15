@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -34,11 +36,15 @@ public partial class MainWindow : Window
     private readonly IAudioDeviceService _audioDeviceService;
     private readonly IAudioSyncEngine _audioSyncEngine;
     private readonly IMediaLibraryService _mediaLibraryService;
+    private readonly ISettingsService _settingsService;
+    private readonly SyncPulseService _syncPulseService;
+    private AppSettings _appSettings;
     private IReadOnlyList<AudioDeviceItem> _availableDevices = [];
     private string _selectedFolderPath = string.Empty;
     private UniformGrid? _deviceCardsUniformGrid;
     private bool _isIslandExpanded;
     private bool _isTogglingStream;
+    private bool _isLoadingSettingsUi;
 
     public MainWindow()
     {
@@ -47,15 +53,28 @@ public partial class MainWindow : Window
         _deviceNameLabels = [DeviceName0, DeviceName1, DeviceName2, DeviceName3];
         DeviceCardsItemsControl.ItemsSource = _managedDevices;
 
+        _settingsService = new SettingsService();
+        _appSettings = _settingsService.Load();
+
         _audioDeviceService = new AudioDeviceService();
-        _audioSyncEngine = new AudioSyncEngine();
+        _audioSyncEngine = new AudioSyncEngine
+        {
+            BufferLatencyMs = Math.Clamp(_appSettings.BufferLatencyMs, 25, 200)
+        };
         _mediaLibraryService = new MediaLibraryService();
+        _syncPulseService = new SyncPulseService();
 
         _audioDeviceService.DevicesChanged += AudioDeviceService_DevicesChanged;
         _audioSyncEngine.StreamingStateChanged += AudioSyncEngine_StreamingStateChanged;
         _audioSyncEngine.EngineError += AudioSyncEngine_EngineError;
+        _syncPulseService.PlayingStateChanged += SyncPulseService_PlayingStateChanged;
 
         RefreshAudioDevices(autoPopulateManaged: true);
+
+        if (!string.IsNullOrWhiteSpace(_appSettings.LastVideoFolder) && Directory.Exists(_appSettings.LastVideoFolder))
+        {
+            LoadVideoFolder(_appSettings.LastVideoFolder, saveToSettings: false);
+        }
 
         _islandCollapseTimer = new DispatcherTimer
         {
@@ -73,12 +92,16 @@ public partial class MainWindow : Window
             _audioDeviceService.DevicesChanged -= AudioDeviceService_DevicesChanged;
             _audioSyncEngine.StreamingStateChanged -= AudioSyncEngine_StreamingStateChanged;
             _audioSyncEngine.EngineError -= AudioSyncEngine_EngineError;
+            _syncPulseService.PlayingStateChanged -= SyncPulseService_PlayingStateChanged;
+
+            _settingsService.Save(_appSettings);
 
             foreach (AudioDeviceItem device in _managedDevices)
             {
                 device.PropertyChanged -= ManagedDevice_PropertyChanged;
             }
 
+            _syncPulseService.Dispose();
             _audioSyncEngine.Dispose();
             _audioDeviceService.Dispose();
         };
@@ -176,31 +199,49 @@ public partial class MainWindow : Window
 
         IslandActiveIcon.Data = (Geometry)FindResource(geometryKey);
 
-        if (HomeViewGrid is null || DeviceManagerViewBorder is null)
+        if (HomeViewGrid is null || DeviceManagerViewBorder is null || ContactUsViewBorder is null || SettingsViewBorder is null)
         {
             return;
         }
 
-        bool showDeviceManager = tabName == "Device Manager";
-        if (showDeviceManager)
+        ShowActiveTabPage(tabName);
+    }
+
+    private void ShowActiveTabPage(string tabName)
+    {
+        SettingsViewBorder.Visibility = Visibility.Collapsed;
+
+        switch (tabName)
         {
-            bool wasCollapsed = DeviceManagerViewBorder.Visibility != Visibility.Visible;
-            HomeViewGrid.Visibility = Visibility.Collapsed;
-            DeviceManagerViewBorder.Visibility = Visibility.Visible;
-            if (wasCollapsed)
-            {
-                AnimatePageEntrance(DeviceManagerViewBorder, DeviceManagerTransform);
-            }
-        }
-        else
-        {
-            bool wasCollapsed = HomeViewGrid.Visibility != Visibility.Visible;
-            DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
-            HomeViewGrid.Visibility = Visibility.Visible;
-            if (wasCollapsed)
-            {
-                AnimatePageEntrance(HomeViewGrid, HomeViewTransform);
-            }
+            case "Device Manager":
+                HomeViewGrid.Visibility = Visibility.Collapsed;
+                ContactUsViewBorder.Visibility = Visibility.Collapsed;
+                if (DeviceManagerViewBorder.Visibility != Visibility.Visible)
+                {
+                    DeviceManagerViewBorder.Visibility = Visibility.Visible;
+                    AnimatePageEntrance(DeviceManagerViewBorder, DeviceManagerTransform);
+                }
+                break;
+
+            case "Contact Us":
+                HomeViewGrid.Visibility = Visibility.Collapsed;
+                DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
+                if (ContactUsViewBorder.Visibility != Visibility.Visible)
+                {
+                    ContactUsViewBorder.Visibility = Visibility.Visible;
+                    AnimatePageEntrance(ContactUsViewBorder, ContactUsTransform);
+                }
+                break;
+
+            default:
+                DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
+                ContactUsViewBorder.Visibility = Visibility.Collapsed;
+                if (HomeViewGrid.Visibility != Visibility.Visible)
+                {
+                    HomeViewGrid.Visibility = Visibility.Visible;
+                    AnimatePageEntrance(HomeViewGrid, HomeViewTransform);
+                }
+                break;
         }
     }
 
@@ -286,7 +327,23 @@ public partial class MainWindow : Window
 
     private void ManagedDevice_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (sender is not AudioDeviceItem device || !_audioSyncEngine.IsStreaming)
+        if (sender is not AudioDeviceItem device)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(device.DeviceId) &&
+            e.PropertyName is nameof(AudioDeviceItem.EffectiveVolume) or nameof(AudioDeviceItem.IsMuted) or nameof(AudioDeviceItem.SyncOffsetMs))
+        {
+            _appSettings.DeviceProfiles[device.DeviceId] = new DeviceCalibrationProfile
+            {
+                Volume = device.RawVolume,
+                SyncOffsetMs = device.SyncOffsetMs,
+                IsMuted = device.IsMuted
+            };
+        }
+
+        if (!_audioSyncEngine.IsStreaming)
         {
             return;
         }
@@ -303,6 +360,14 @@ public partial class MainWindow : Window
 
     private void AddManagedDevice(AudioDeviceItem device)
     {
+        if (!string.IsNullOrWhiteSpace(device.DeviceId) &&
+            _appSettings.DeviceProfiles.TryGetValue(device.DeviceId, out DeviceCalibrationProfile? saved))
+        {
+            device.EffectiveVolume = saved.Volume;
+            device.SyncOffsetMs = saved.SyncOffsetMs;
+            device.IsMuted = saved.IsMuted;
+        }
+
         device.PropertyChanged -= ManagedDevice_PropertyChanged;
         device.PropertyChanged += ManagedDevice_PropertyChanged;
         _managedDevices.Add(device);
@@ -471,7 +536,7 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
         {
-            LoadVideoFolder(dialog.FolderName);
+            LoadVideoFolder(dialog.FolderName, saveToSettings: true);
         }
     }
 
@@ -479,15 +544,21 @@ public partial class MainWindow : Window
     {
         if (!string.IsNullOrWhiteSpace(_selectedFolderPath))
         {
-            LoadVideoFolder(_selectedFolderPath);
+            LoadVideoFolder(_selectedFolderPath, saveToSettings: false);
         }
     }
 
-    private void LoadVideoFolder(string folderPath)
+    private void LoadVideoFolder(string folderPath, bool saveToSettings)
     {
         _selectedFolderPath = folderPath;
         SelectedFolderText.Text = folderPath;
         SelectedFolderText.Foreground = (Brush)FindResource("TextPrimaryBrush");
+
+        if (saveToSettings)
+        {
+            _appSettings.LastVideoFolder = folderPath;
+            _settingsService.Save(_appSettings);
+        }
 
         IReadOnlyList<VideoFileItem> videos = _mediaLibraryService.GetVideosInFolder(folderPath);
         VideoFilesItemsControl.ItemsSource = videos;
@@ -576,9 +647,16 @@ public partial class MainWindow : Window
             targets = _managedDevices.ToList();
         }
 
+        string? preferredCaptureId = string.IsNullOrWhiteSpace(_appSettings.LoopbackDeviceId)
+            ? null
+            : _appSettings.LoopbackDeviceId;
+
         AudioDeviceItem? defaultCapture = _audioDeviceService.GetDefaultOutputDevice();
+        string? effectiveCaptureId = preferredCaptureId ?? defaultCapture?.DeviceId;
+
         bool hasSecondaryTarget = targets.Any(
-            t => defaultCapture is null || !string.Equals(t.DeviceId, defaultCapture.DeviceId, StringComparison.OrdinalIgnoreCase));
+            t => string.IsNullOrWhiteSpace(effectiveCaptureId) ||
+                 !string.Equals(t.DeviceId, effectiveCaptureId, StringComparison.OrdinalIgnoreCase));
 
         if (targets.Count == 0 || !hasSecondaryTarget)
         {
@@ -594,7 +672,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        await _audioSyncEngine.StartAsync(targets, defaultCapture?.DeviceId);
+        await _audioSyncEngine.StartAsync(targets, effectiveCaptureId);
     }
 
     private void MoreOptionsButton_Click(object sender, RoutedEventArgs e)
@@ -795,11 +873,211 @@ public partial class MainWindow : Window
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
+        if (SettingsViewBorder.Visibility == Visibility.Visible)
+        {
+            CloseSettingsButton_Click(sender, e);
+            return;
+        }
+
+        PopulateSettingsUi();
+
+        HomeViewGrid.Visibility = Visibility.Collapsed;
+        DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
+        ContactUsViewBorder.Visibility = Visibility.Collapsed;
+        SettingsViewBorder.Visibility = Visibility.Visible;
+        AnimatePageEntrance(SettingsViewBorder, SettingsTransform);
+    }
+
+    private void CloseSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        string activeTab = DeviceManagerNavButton.IsChecked == true ? "Device Manager"
+            : ContactUsNavButton.IsChecked == true ? "Contact Us"
+            : "Home";
+
+        ShowActiveTabPage(activeTab);
+    }
+
+    private void PopulateSettingsUi()
+    {
+        _isLoadingSettingsUi = true;
+        try
+        {
+            _availableDevices = _audioDeviceService.GetOutputDevices();
+            LoopbackSourceComboBox.Items.Clear();
+
+            var autoItem = new ComboBoxItem
+            {
+                Content = "System Default Output (Auto)",
+                Tag = string.Empty
+            };
+            LoopbackSourceComboBox.Items.Add(autoItem);
+
+            ComboBoxItem selectedSource = autoItem;
+            foreach (AudioDeviceItem device in _availableDevices)
+            {
+                var item = new ComboBoxItem
+                {
+                    Content = $"{device.Name} ({device.ConnectionType})",
+                    Tag = device.DeviceId
+                };
+                LoopbackSourceComboBox.Items.Add(item);
+
+                if (string.Equals(device.DeviceId, _appSettings.LoopbackDeviceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    selectedSource = item;
+                }
+            }
+            LoopbackSourceComboBox.SelectedItem = selectedSource;
+
+            foreach (ComboBoxItem item in BufferLatencyComboBox.Items)
+            {
+                if (item.Tag is string tag && int.TryParse(tag, out int latency) && latency == _appSettings.BufferLatencyMs)
+                {
+                    BufferLatencyComboBox.SelectedItem = item;
+                    break;
+                }
+            }
+
+            if (BufferLatencyComboBox.SelectedItem is null && BufferLatencyComboBox.Items.Count > 1)
+            {
+                BufferLatencyComboBox.SelectedIndex = 1;
+            }
+
+            UpdateSavedProfilesSummary();
+        }
+        finally
+        {
+            _isLoadingSettingsUi = false;
+        }
+    }
+
+    private void UpdateSavedProfilesSummary()
+    {
+        int count = _appSettings.DeviceProfiles.Count;
+        string folderText = string.IsNullOrWhiteSpace(_appSettings.LastVideoFolder)
+            ? "No saved folder"
+            : _appSettings.LastVideoFolder;
+        SavedProfilesSummary.Text = $"{count} device calibration profile(s) saved  •  Folder: {folderText}";
+    }
+
+    private void LoopbackSourceComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingSettingsUi || LoopbackSourceComboBox.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        _appSettings.LoopbackDeviceId = item.Tag as string ?? string.Empty;
+        _settingsService.Save(_appSettings);
+    }
+
+    private void BufferLatencyComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingSettingsUi || BufferLatencyComboBox.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        if (item.Tag is string tag && int.TryParse(tag, out int latency))
+        {
+            _appSettings.BufferLatencyMs = latency;
+            _audioSyncEngine.BufferLatencyMs = latency;
+            _settingsService.Save(_appSettings);
+        }
+    }
+
+    private async void SyncPulseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_syncPulseService.IsPlaying)
+        {
+            _syncPulseService.Stop();
+            return;
+        }
+
+        try
+        {
+            if (!_audioSyncEngine.IsStreaming)
+            {
+                await StartSharingAsync(silentIfSingleDefault: true);
+            }
+
+            string? captureId = string.IsNullOrWhiteSpace(_appSettings.LoopbackDeviceId)
+                ? null
+                : _appSettings.LoopbackDeviceId;
+            _syncPulseService.Start(captureId);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Unable to start sync calibration pulse: {ex.Message}",
+                "PlusOne",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private void SyncPulseService_PlayingStateChanged(object? sender, bool isPlaying)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            SyncPulseLabel.Text = isPlaying ? "Stop Sync Pulse" : "Play Sync Pulse";
+            SyncPulseIcon.Data = Geometry.Parse(isPlaying ? "M6,6 H18 V18 H6 Z" : "M8,5 V19 L19,12 Z");
+            SyncPulseButton.Background = isPlaying
+                ? new SolidColorBrush(Color.FromRgb(0x05, 0x96, 0x69))
+                : (Brush)FindResource("PrimaryDarkBrush");
+        });
+    }
+
+    private void ResetAllSyncButton_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (AudioDeviceItem device in _managedDevices)
+        {
+            device.SyncOffsetMs = 0;
+        }
+
+        foreach (DeviceCalibrationProfile profile in _appSettings.DeviceProfiles.Values)
+        {
+            profile.SyncOffsetMs = 0;
+        }
+
+        _settingsService.Save(_appSettings);
+        UpdateSavedProfilesSummary();
+    }
+
+    private void ClearSavedFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        _selectedFolderPath = string.Empty;
+        _appSettings.LastVideoFolder = string.Empty;
+        _settingsService.Save(_appSettings);
+
+        SelectedFolderText.Text = "No folder selected";
+        SelectedFolderText.Foreground = (Brush)FindResource("TextSecondaryBrush");
+        VideoFilesItemsControl.ItemsSource = null;
+        VideoLibraryPanel.Visibility = Visibility.Collapsed;
+        EmptyFolderPrompt.Visibility = Visibility.Visible;
+        FolderPromptTitle.Text = "Select Folder";
+        FolderPromptSubtitle.Text = "Choose a folder containing your video files";
+
+        UpdateSavedProfilesSummary();
+    }
+
+    private void CopySupportEmail_Click(object sender, RoutedEventArgs e)
+    {
+        Clipboard.SetText("o210250@rguktong.ac.in");
         MessageBox.Show(
             this,
-            "Audio sync & application settings will appear here.",
-            "Settings",
+            "Support email copied to clipboard: o210250@rguktong.ac.in",
+            "PlusOne",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
+    }
+
+    private void OpenGitHubRepo_Click(object sender, RoutedEventArgs e)
+    {
+        Process.Start(new ProcessStartInfo("https://github.com/Mayif0250/PlusOne")
+        {
+            UseShellExecute = true
+        });
     }
 }

@@ -1091,5 +1091,350 @@
                 </Grid>
             </Grid>
         </Border>
+
+        <!-- Page 3: Contact Us View -->
+        <Border x:Name="ContactUsViewBorder"
+                Grid.Row="1"
+                Margin="0,18,0,0"
+                Background="{StaticResource CardBackgroundBrush}"
+                BorderBrush="{StaticResource CardBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="22"
+                Effect="{StaticResource CardShadowEffect}"
+                Visibility="Collapsed">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="ContactUsTransform" Y="0"/>
+            </Border.RenderTransform>
+            <Grid Margin="28,24,28,26">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,20">
+                    <Viewbox Width="22" Height="22" VerticalAlignment="Center">
+                        <Canvas Width="24" Height="24">
+                            <Path Fill="{StaticResource PrimaryDarkBrush}"
+                                  Data="{StaticResource ContactIconGeometry}"/>
+                        </Canvas>
+                    </Viewbox>
+                    <TextBlock Text="Contact &amp; Support"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               Margin="12,0,0,0"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Two-Column Support Cards -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="18"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Quick Sync Guide Card -->
+                    <Border Grid.Column="0"
+                            Background="{StaticResource InsetSurfaceBrush}"
+                            BorderBrush="{StaticResource InsetBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="22">
+                        <StackPanel>
+                            <TextBlock Text="How to Sync Two Headsets"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       Margin="0,0,0,10"/>
+                            <TextBlock Text="1. Connect both earphones (e.g., wired + Bluetooth) to Windows."
+                                       FontSize="13"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8"/>
+                            <TextBlock Text="2. Select a video folder on Home and click Watch, or click Start Sharing."
+                                       FontSize="13"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8"/>
+                            <TextBlock Text="3. Open Device Manager and tap -10 ms on Bluetooth (or +10 ms on wired) until dialogue and beats align cleanly."
+                                       FontSize="13"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Developer Contact Card -->
+                    <Border Grid.Column="2"
+                            Background="{StaticResource InsetSurfaceBrush}"
+                            BorderBrush="{StaticResource InsetBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="18"
+                            Padding="22">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0">
+                                <TextBlock Text="PlusOne Project"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,0,8"/>
+                                <TextBlock Text="Built for watching movies together privately in sync from one laptop."
+                                           FontSize="13"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,16"/>
+
+                                <TextBlock Text="Support Email"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource MutedOutlineBrush}"/>
+                                <TextBlock Text="o210250@rguktong.ac.in"
+                                           FontSize="13.5"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,3,0,14"/>
+
+                                <TextBlock Text="Repository"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource MutedOutlineBrush}"/>
+                                <TextBlock Text="github.com/Mayif0250/PlusOne"
+                                           FontSize="13.5"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,3,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,18,0,0">
+                                <Button Height="38"
+                                        Padding="16,0"
+                                        Style="{StaticResource OutlinePillButtonStyle}"
+                                        Click="CopySupportEmail_Click">
+                                    <TextBlock Text="Copy Email" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Button>
+                                <Button Height="38"
+                                        Padding="16,0"
+                                        Margin="10,0,0,0"
+                                        Style="{StaticResource DarkPillButtonStyle}"
+                                        Click="OpenGitHubRepo_Click">
+                                    <TextBlock Text="Open GitHub" VerticalAlignment="Center"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Page 4: Settings View -->
+        <Border x:Name="SettingsViewBorder"
+                Grid.Row="1"
+                Margin="0,18,0,0"
+                Background="{StaticResource CardBackgroundBrush}"
+                BorderBrush="{StaticResource CardBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="22"
+                Effect="{StaticResource CardShadowEffect}"
+                Visibility="Collapsed">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="SettingsTransform" Y="0"/>
+            </Border.RenderTransform>
+            <Grid Margin="28,24,28,26">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <Grid Grid.Row="0" Margin="0,0,0,20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Viewbox Width="22" Height="22" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                                <Path Fill="{StaticResource PrimaryDarkBrush}"
+                                      Data="{StaticResource GearIconGeometry}"/>
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="Settings &amp; Calibration"
+                                   FontSize="20"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Margin="12,0,0,0"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <Button Grid.Column="1"
+                            Height="38"
+                            Padding="16,0"
+                            Style="{StaticResource OutlinePillButtonStyle}"
+                            Click="CloseSettingsButton_Click">
+                        <TextBlock Text="Back" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </Button>
+                </Grid>
+
+                <!-- Settings Cards -->
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <!-- Audio Engine & Sync Test Card -->
+                        <Border Background="{StaticResource InsetSurfaceBrush}"
+                                BorderBrush="{StaticResource InsetBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="18"
+                                Padding="22"
+                                Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="Audio Engine"
+                                           FontSize="16"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Margin="0,0,0,16"/>
+
+                                <!-- Capture Source -->
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="260"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Loopback Capture Device"
+                                                   FontSize="13.5"
+                                                   FontWeight="Medium"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="System endpoint monitored for outgoing media audio"
+                                                   FontSize="12"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <ComboBox x:Name="LoopbackSourceComboBox"
+                                              Grid.Column="1"
+                                              Height="38"
+                                              VerticalContentAlignment="Center"
+                                              SelectionChanged="LoopbackSourceComboBox_SelectionChanged"/>
+                                </Grid>
+
+                                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
+
+                                <!-- Buffer Latency -->
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="260"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Output Buffer Latency"
+                                                   FontSize="13.5"
+                                                   FontWeight="Medium"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="Lower latency feels snappier; higher buffer reduces crackling on busy systems"
+                                                   FontSize="12"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <ComboBox x:Name="BufferLatencyComboBox"
+                                              Grid.Column="1"
+                                              Height="38"
+                                              VerticalContentAlignment="Center"
+                                              SelectionChanged="BufferLatencyComboBox_SelectionChanged">
+                                        <ComboBoxItem Content="Ultra Low (25 ms)" Tag="25"/>
+                                        <ComboBoxItem Content="Balanced (50 ms)" Tag="50"/>
+                                        <ComboBoxItem Content="Stable (100 ms)" Tag="100"/>
+                                        <ComboBoxItem Content="Safe Buffer (150 ms)" Tag="150"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
+
+                                <!-- Sync Pulse Test -->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Sync Calibration Pulse"
+                                                   FontSize="13.5"
+                                                   FontWeight="Medium"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="Plays a periodic click so both listeners can tune -10 ms / +10 ms by ear"
+                                                   FontSize="12"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <Button x:Name="SyncPulseButton"
+                                            Grid.Column="1"
+                                            Height="38"
+                                            Padding="18,0"
+                                            Style="{StaticResource DarkPillButtonStyle}"
+                                            Click="SyncPulseButton_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <Viewbox Width="13" Height="13" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path x:Name="SyncPulseIcon"
+                                                          Data="M8,5 V19 L19,12 Z"
+                                                          Fill="{StaticResource TextOnDarkBrush}"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                            <TextBlock x:Name="SyncPulseLabel" Text="Play Sync Pulse" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Saved Profiles Card -->
+                        <Border Background="{StaticResource InsetSurfaceBrush}"
+                                BorderBrush="{StaticResource InsetBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="18"
+                                Padding="22">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Saved Calibration &amp; Library"
+                                               FontSize="16"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBlock x:Name="SavedProfilesSummary"
+                                               Text="0 device calibration profiles saved"
+                                               FontSize="12.5"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               Margin="0,4,0,0"/>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Height="36"
+                                            Padding="14,0"
+                                            Style="{StaticResource OutlinePillButtonStyle}"
+                                            Click="ResetAllSyncButton_Click">
+                                        <TextBlock Text="Reset Sync Offsets" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </Button>
+                                    <Button Height="36"
+                                            Padding="14,0"
+                                            Margin="10,0,0,0"
+                                            Style="{StaticResource OutlinePillButtonStyle}"
+                                            Click="ClearSavedFolderButton_Click">
+                                        <TextBlock Text="Clear Saved Folder" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

@@ -12,6 +12,7 @@ public interface IAudioSyncEngine : IDisposable
 {
     bool IsStreaming { get; }
     string? CaptureDeviceId { get; }
+    int BufferLatencyMs { get; set; }
 
     event EventHandler<bool>? StreamingStateChanged;
     event EventHandler<string>? EngineError;
