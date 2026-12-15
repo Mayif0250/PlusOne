@@ -690,7 +690,7 @@ public partial class MainWindow : Window
         _vlcAudioFlushCb = OnVlcAudioFlush;
         _vlcAudioDrainCb = OnVlcAudioDrain;
 
-        _mediaPlayer.SetAudioFormat("FL32", 48000, 2);
+        _mediaPlayer.SetAudioFormat("S16N", 48000, 2);
         _mediaPlayer.SetAudioCallbacks(_vlcAudioPlayCb, _vlcAudioPauseCb, _vlcAudioResumeCb, _vlcAudioFlushCb, _vlcAudioDrainCb);
 
         _mediaPlayer.TimeChanged += MediaPlayer_TimeChanged;
@@ -741,7 +741,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        int byteCount = checked((int)count * 2 * sizeof(float));
+        int byteCount = checked((int)count * 2 * sizeof(short));
         lock (_vlcPcmLock)
         {
             if (_vlcAudioScratch.Length < byteCount)
@@ -767,27 +767,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        List<AudioDeviceItem> targets = _pairedSlots
-            .Where(s => s is not null)
-            .Cast<AudioDeviceItem>()
-            .ToList();
-
-        if (targets.Count == 0)
-        {
-            targets = _managedDevices.ToList();
-        }
-
-        if (targets.Count == 0 && _audioDeviceService.GetDefaultOutputDevice() is { } fallbackDefault)
-        {
-            targets.Add(fallbackDefault);
-        }
+        List<AudioDeviceItem> targets = GetPlayerTargetDevices();
 
         if (_syncPulseService.IsPlaying)
         {
             _syncPulseService.Stop();
         }
 
-        await _audioSyncEngine.StartDirectPcmAsync(targets, 48000, 2);
+        await _audioSyncEngine.StartDirectPcmAsync(targets, 48000, 2, 16);
 
         PlayerVideoTitleText.Text = video.FileName;
         PlayerAudioBadgeText.Text = $"Direct Sync • {targets.Count} device(s)";
@@ -884,7 +871,27 @@ public partial class MainWindow : Window
         ShowActiveTabPage("Home");
     }
 
-    private void PlayerPlayPause_Click(object sender, RoutedEventArgs e)
+    private List<AudioDeviceItem> GetPlayerTargetDevices()
+    {
+        List<AudioDeviceItem> targets = _pairedSlots
+            .Where(s => s is not null)
+            .Cast<AudioDeviceItem>()
+            .ToList();
+
+        if (targets.Count == 0)
+        {
+            targets = _managedDevices.ToList();
+        }
+
+        if (targets.Count == 0 && _audioDeviceService.GetDefaultOutputDevice() is { } fallbackDefault)
+        {
+            targets.Add(fallbackDefault);
+        }
+
+        return targets;
+    }
+
+    private async void PlayerPlayPause_Click(object sender, RoutedEventArgs e)
     {
         if (_mediaPlayer is null)
         {
@@ -897,6 +904,10 @@ public partial class MainWindow : Window
         }
         else
         {
+            if (!_audioSyncEngine.IsStreaming)
+            {
+                await _audioSyncEngine.StartDirectPcmAsync(GetPlayerTargetDevices(), 48000, 2, 16);
+            }
             _mediaPlayer.Play();
         }
     }

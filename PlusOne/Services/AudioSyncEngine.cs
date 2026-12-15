@@ -92,7 +92,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
         StreamingStateChanged?.Invoke(this, true);
     }
 
-    public async Task StartDirectPcmAsync(IEnumerable<AudioDeviceItem> targetDevices, int sampleRate = 48000, int channels = 2)
+    public async Task StartDirectPcmAsync(IEnumerable<AudioDeviceItem> targetDevices, int sampleRate = 48000, int channels = 2, int bitsPerSample = 16)
     {
         if (_disposed)
         {
@@ -112,7 +112,9 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
             _isDirectPcmMode = true;
             _enumerator = new MMDeviceEnumerator();
             CaptureDeviceId = null;
-            _captureFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, channels);
+            _captureFormat = bitsPerSample == 32
+                ? WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, channels)
+                : new WaveFormat(sampleRate, bitsPerSample, channels);
 
             foreach (AudioDeviceItem device in targets)
             {

@@ -19,7 +19,7 @@ public interface IAudioSyncEngine : IDisposable
     event EventHandler<string>? EngineError;
 
     Task StartAsync(IEnumerable<AudioDeviceItem> targetDevices, string? captureDeviceId = null);
-    Task StartDirectPcmAsync(IEnumerable<AudioDeviceItem> targetDevices, int sampleRate = 48000, int channels = 2);
+    Task StartDirectPcmAsync(IEnumerable<AudioDeviceItem> targetDevices, int sampleRate = 48000, int channels = 2, int bitsPerSample = 16);
     Task StopAsync();
 
     void PushDirectPcmSamples(ReadOnlySpan<byte> pcmBytes);
