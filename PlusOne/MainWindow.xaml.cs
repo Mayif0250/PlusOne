@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
@@ -10,6 +11,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using PlusOne.Models;
+using PlusOne.Services;
 
 namespace PlusOne;
 
@@ -24,8 +26,11 @@ public partial class MainWindow : Window
     private const double IslandExpandedHeight = 48;
 
     private readonly TextBlock[] _deviceNameLabels;
+    private readonly AudioDeviceItem?[] _pairedSlots = new AudioDeviceItem?[4];
     private readonly ObservableCollection<AudioDeviceItem> _managedDevices = [];
     private readonly DispatcherTimer _islandCollapseTimer;
+    private readonly IAudioDeviceService _audioDeviceService;
+    private IReadOnlyList<AudioDeviceItem> _availableDevices = [];
     private UniformGrid? _deviceCardsUniformGrid;
     private bool _isIslandExpanded;
 
@@ -34,9 +39,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         ApplyScreenSizing();
         _deviceNameLabels = [DeviceName0, DeviceName1, DeviceName2, DeviceName3];
-
-        _managedDevices.Add(new AudioDeviceItem("Name", "Wired / Wireless", 68));
         DeviceCardsItemsControl.ItemsSource = _managedDevices;
+
+        _audioDeviceService = new AudioDeviceService();
+        _audioDeviceService.DevicesChanged += AudioDeviceService_DevicesChanged;
+        RefreshAudioDevices(autoPopulateManaged: true);
 
         _islandCollapseTimer = new DispatcherTimer
         {
@@ -49,6 +56,11 @@ public partial class MainWindow : Window
         };
 
         Loaded += (_, _) => AnimatePageEntrance(HomeViewGrid, HomeViewTransform);
+        Closed += (_, _) =>
+        {
+            _audioDeviceService.DevicesChanged -= AudioDeviceService_DevicesChanged;
+            _audioDeviceService.Dispose();
+        };
     }
 
     private void ApplyScreenSizing()
@@ -235,9 +247,110 @@ public partial class MainWindow : Window
         }
     }
 
+    private void AudioDeviceService_DevicesChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() => RefreshAudioDevices(autoPopulateManaged: false));
+    }
+
+    private void RefreshAudioDevices(bool autoPopulateManaged)
+    {
+        _availableDevices = _audioDeviceService.GetOutputDevices();
+        var availableById = _availableDevices.ToDictionary(d => d.DeviceId, StringComparer.OrdinalIgnoreCase);
+
+        if (autoPopulateManaged)
+        {
+            _managedDevices.Clear();
+            foreach (AudioDeviceItem device in _availableDevices)
+            {
+                _managedDevices.Add(device);
+            }
+
+            // Pre-fill up to 2 slots if real devices are already active on startup.
+            int autoSlotCount = Math.Min(2, _availableDevices.Count);
+            for (int i = 0; i < autoSlotCount; i++)
+            {
+                AssignDeviceToSlot(i, _availableDevices[i]);
+            }
+        }
+        else
+        {
+            // Remove disconnected devices from managed list & home slots, and append newly connected ones.
+            for (int i = _managedDevices.Count - 1; i >= 0; i--)
+            {
+                if (!availableById.ContainsKey(_managedDevices[i].DeviceId))
+                {
+                    _managedDevices.RemoveAt(i);
+                }
+            }
+
+            foreach (AudioDeviceItem device in _availableDevices)
+            {
+                if (!_managedDevices.Any(m => string.Equals(m.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _managedDevices.Add(device);
+                }
+            }
+
+            for (int i = 0; i < _pairedSlots.Length; i++)
+            {
+                AudioDeviceItem? slotDevice = _pairedSlots[i];
+                if (slotDevice is not null && !availableById.ContainsKey(slotDevice.DeviceId))
+                {
+                    ClearSlot(i);
+                }
+            }
+        }
+
+        UpdateIslandStatus();
+    }
+
+    private void AssignDeviceToSlot(int slotIndex, AudioDeviceItem device)
+    {
+        // Ensure the same device isn't duplicated across two Home slots.
+        for (int i = 0; i < _pairedSlots.Length; i++)
+        {
+            if (i != slotIndex && _pairedSlots[i] is { } existing &&
+                string.Equals(existing.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase))
+            {
+                ClearSlot(i);
+            }
+        }
+
+        AudioDeviceItem managedInstance = EnsureManagedDevice(device);
+        _pairedSlots[slotIndex] = managedInstance;
+
+        TextBlock label = _deviceNameLabels[slotIndex];
+        label.Text = managedInstance.Name;
+        label.Foreground = (Brush)FindResource("TextPrimaryBrush");
+        label.FontWeight = FontWeights.SemiBold;
+    }
+
+    private void ClearSlot(int slotIndex)
+    {
+        _pairedSlots[slotIndex] = null;
+        TextBlock label = _deviceNameLabels[slotIndex];
+        label.Text = "Name";
+        label.Foreground = (Brush)FindResource("TextSlotMutedBrush");
+        label.FontWeight = FontWeights.Normal;
+    }
+
+    private AudioDeviceItem EnsureManagedDevice(AudioDeviceItem device)
+    {
+        AudioDeviceItem? existing = _managedDevices.FirstOrDefault(
+            m => string.Equals(m.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase));
+
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        _managedDevices.Add(device);
+        return device;
+    }
+
     private void UpdateIslandStatus()
     {
-        int connectedCount = _deviceNameLabels.Count(label => label.Text != "Name");
+        int connectedCount = _pairedSlots.Count(slot => slot is not null);
         IslandStatusText.Text = $"{connectedCount} paired";
     }
 
@@ -270,7 +383,7 @@ public partial class MainWindow : Window
 
     private void DeviceSlotButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string tagText } || !int.TryParse(tagText, out int slotIndex))
+        if (sender is not Button slotButton || slotButton.Tag is not string tagText || !int.TryParse(tagText, out int slotIndex))
         {
             return;
         }
@@ -280,41 +393,83 @@ public partial class MainWindow : Window
             return;
         }
 
-        TextBlock label = _deviceNameLabels[slotIndex];
-        if (label.Text == "Name")
+        _availableDevices = _audioDeviceService.GetOutputDevices();
+        var pickerMenu = new ContextMenu();
+
+        foreach (AudioDeviceItem device in _availableDevices)
         {
-            label.Text = $"Device {slotIndex + 1}";
-            label.Foreground = (Brush)FindResource("TextPrimaryBrush");
-            label.FontWeight = FontWeights.SemiBold;
-        }
-        else
-        {
-            label.Text = "Name";
-            label.Foreground = (Brush)FindResource("TextSlotMutedBrush");
-            label.FontWeight = FontWeights.Normal;
+            bool isCurrentSlot = _pairedSlots[slotIndex] is { } current &&
+                                 string.Equals(current.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase);
+
+            var item = new MenuItem
+            {
+                Header = $"{device.Name}  •  {device.ConnectionType}",
+                IsChecked = isCurrentSlot
+            };
+            item.Click += (_, _) =>
+            {
+                AssignDeviceToSlot(slotIndex, device);
+                UpdateIslandStatus();
+            };
+            pickerMenu.Items.Add(item);
         }
 
-        UpdateIslandStatus();
+        if (_availableDevices.Count == 0)
+        {
+            pickerMenu.Items.Add(new MenuItem
+            {
+                Header = "No active audio output devices found",
+                IsEnabled = false
+            });
+        }
+
+        if (_pairedSlots[slotIndex] is not null)
+        {
+            pickerMenu.Items.Add(new Separator());
+            var disconnectItem = new MenuItem { Header = "Disconnect Slot" };
+            disconnectItem.Click += (_, _) =>
+            {
+                ClearSlot(slotIndex);
+                UpdateIslandStatus();
+            };
+            pickerMenu.Items.Add(disconnectItem);
+        }
+
+        pickerMenu.Items.Add(new Separator());
+        var btSettingsItem = new MenuItem { Header = "Open Windows Bluetooth Settings..." };
+        btSettingsItem.Click += (_, _) => AudioDeviceService.OpenWindowsBluetoothSettings();
+        pickerMenu.Items.Add(btSettingsItem);
+
+        pickerMenu.PlacementTarget = slotButton;
+        pickerMenu.Placement = PlacementMode.Bottom;
+        pickerMenu.IsOpen = true;
     }
 
     private void ScanDevicesMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        MessageBox.Show(
+        RefreshAudioDevices(autoPopulateManaged: false);
+
+        int totalCount = _availableDevices.Count;
+        int btCount = _availableDevices.Count(d => d.ConnectionType == "Bluetooth");
+
+        MessageBoxResult result = MessageBox.Show(
             this,
-            "Scanning for nearby Bluetooth audio devices...",
-            "PlusOne",
-            MessageBoxButton.OK,
+            $"Detected {totalCount} active audio output device(s) ({btCount} Bluetooth).\n\nWant to open Windows Bluetooth Settings to pair a new headset or earbuds?",
+            "PlusOne — Device Scan",
+            MessageBoxButton.YesNo,
             MessageBoxImage.Information);
+
+        if (result == MessageBoxResult.Yes)
+        {
+            AudioDeviceService.OpenWindowsBluetoothSettings();
+        }
     }
 
     private void ClearDevicesMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        var mutedBrush = (Brush)FindResource("TextSlotMutedBrush");
-        foreach (TextBlock label in _deviceNameLabels)
+        for (int i = 0; i < _pairedSlots.Length; i++)
         {
-            label.Text = "Name";
-            label.Foreground = mutedBrush;
-            label.FontWeight = FontWeights.Normal;
+            ClearSlot(i);
         }
 
         UpdateIslandStatus();
@@ -322,9 +477,38 @@ public partial class MainWindow : Window
 
     private void ManageDevicesButton_Click(object sender, RoutedEventArgs e)
     {
-        int nextIndex = _managedDevices.Count + 1;
-        string name = nextIndex == 1 ? "Name" : $"Device {nextIndex}";
-        _managedDevices.Add(new AudioDeviceItem(name, "Wired / Wireless", 68));
+        _availableDevices = _audioDeviceService.GetOutputDevices();
+        var menu = new ContextMenu();
+
+        var hiddenDevices = _availableDevices
+            .Where(d => !_managedDevices.Any(m => string.Equals(m.DeviceId, d.DeviceId, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
+        if (hiddenDevices.Count > 0)
+        {
+            foreach (AudioDeviceItem device in hiddenDevices)
+            {
+                var addItem = new MenuItem
+                {
+                    Header = $"Add {device.Name}  •  {device.ConnectionType}"
+                };
+                addItem.Click += (_, _) => _managedDevices.Add(device);
+                menu.Items.Add(addItem);
+            }
+            menu.Items.Add(new Separator());
+        }
+
+        var rescanItem = new MenuItem { Header = "Rescan Windows Audio Devices" };
+        rescanItem.Click += (_, _) => RefreshAudioDevices(autoPopulateManaged: false);
+        menu.Items.Add(rescanItem);
+
+        var btItem = new MenuItem { Header = "Open Windows Bluetooth Settings..." };
+        btItem.Click += (_, _) => AudioDeviceService.OpenWindowsBluetoothSettings();
+        menu.Items.Add(btItem);
+
+        menu.PlacementTarget = ManageDevicesButton;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
     }
 
     private void RemoveDeviceCard_Click(object sender, RoutedEventArgs e)
@@ -332,6 +516,17 @@ public partial class MainWindow : Window
         if (sender is Button { Tag: AudioDeviceItem device })
         {
             _managedDevices.Remove(device);
+
+            for (int i = 0; i < _pairedSlots.Length; i++)
+            {
+                if (_pairedSlots[i] is { } slot &&
+                    string.Equals(slot.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    ClearSlot(i);
+                }
+            }
+
+            UpdateIslandStatus();
         }
     }
 

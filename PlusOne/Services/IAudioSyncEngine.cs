@@ -11,7 +11,10 @@ namespace PlusOne.Services;
 public interface IAudioSyncEngine : IDisposable
 {
     bool IsStreaming { get; }
+    string? CaptureDeviceId { get; }
+
     event EventHandler<bool>? StreamingStateChanged;
+    event EventHandler<string>? EngineError;
 
     Task StartAsync(IEnumerable<AudioDeviceItem> targetDevices, string? captureDeviceId = null);
     Task StopAsync();
