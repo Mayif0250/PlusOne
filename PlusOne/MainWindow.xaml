@@ -7,6 +7,7 @@
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         mc:Ignorable="d"
         Title="PlusOne"
+        Icon="pack://application:,,,/Assets/app.ico"
         WindowStartupLocation="Manual"
         Background="{StaticResource PageFillBrush}"
         FontFamily="Segoe UI Variable Text, Segoe UI"
