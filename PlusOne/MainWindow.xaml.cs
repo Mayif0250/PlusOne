@@ -62,7 +62,11 @@ public partial class MainWindow : Window
     private bool _isSeekingSlider;
     private bool _isTheaterMode;
     private bool _isFullscreen;
+    private bool _isFullscreenHudVisible;
+    private bool _hasLastFullscreenMousePos;
+    private Point _lastFullscreenMousePos;
     private WindowState _preFullscreenWindowState = WindowState.Normal;
+    private readonly DispatcherTimer _fullscreenHudTimer;
 
     public MainWindow()
     {
@@ -105,6 +109,12 @@ public partial class MainWindow : Window
             _islandCollapseTimer.Stop();
             SetIslandExpanded(false);
         };
+
+        _fullscreenHudTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(2.5)
+        };
+        _fullscreenHudTimer.Tick += FullscreenHudTimer_Tick;
 
         Loaded += (_, _) =>
         {
@@ -282,23 +292,45 @@ public partial class MainWindow : Window
 
     private static void AnimatePageEntrance(UIElement page, TranslateTransform transform)
     {
-        var duration = TimeSpan.FromMilliseconds(220);
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(320);
+        var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
 
         page.BeginAnimation(OpacityProperty, null);
         page.Opacity = 0;
 
         transform.BeginAnimation(TranslateTransform.YProperty, null);
-        transform.Y = 6;
+        transform.Y = 12;
 
         page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration)
         {
             EasingFunction = ease
         });
-        transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, duration)
+        transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(12, 0, duration)
         {
             EasingFunction = ease
         });
+    }
+
+    private static void AnimateElementFadeOut(UIElement element, Action? onCompleted = null)
+    {
+        if (element.Visibility != Visibility.Visible)
+        {
+            onCompleted?.Invoke();
+            return;
+        }
+
+        var anim = new DoubleAnimation(element.Opacity, 0, TimeSpan.FromMilliseconds(160))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        anim.Completed += (_, _) =>
+        {
+            element.Visibility = Visibility.Collapsed;
+            element.BeginAnimation(OpacityProperty, null);
+            element.Opacity = 1;
+            onCompleted?.Invoke();
+        };
+        element.BeginAnimation(OpacityProperty, anim);
     }
 
     private void DeviceCardsUniformGrid_Loaded(object sender, RoutedEventArgs e)
@@ -782,13 +814,17 @@ public partial class MainWindow : Window
             _syncPulseService.Stop();
         }
 
-        await _audioSyncEngine.StartDirectPcmAsync(targets, 48000, 2, 16);
-
         PlayerVideoTitleText.Text = video.FileName;
         PlayerAudioBadgeText.Text = $"Direct Sync • {targets.Count} device(s)";
         PlayerSeekSlider.Value = 0;
         PlayerCurrentTimeText.Text = "00:00";
         PlayerTotalTimeText.Text = "00:00";
+
+        FullscreenVideoTitleText.Text = video.FileName;
+        FullscreenAudioBadgeText.Text = PlayerAudioBadgeText.Text;
+        FullscreenSeekSlider.Value = 0;
+        FullscreenCurrentTimeText.Text = "00:00";
+        FullscreenTotalTimeText.Text = "00:00";
 
         HomeViewGrid.Visibility = Visibility.Visible;
         DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
@@ -801,9 +837,27 @@ public partial class MainWindow : Window
 
         if (InlinePlayerPanel.Visibility != Visibility.Visible)
         {
+            var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
+            var duration = TimeSpan.FromMilliseconds(340);
+
             InlinePlayerPanel.Visibility = Visibility.Visible;
-            AnimatePageEntrance(InlinePlayerPanel, PlayerViewTransform);
+            InlinePlayerPanel.BeginAnimation(OpacityProperty, null);
+            InlinePlayerPanel.Opacity = 0;
+            PlayerViewTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            PlayerViewTransform.Y = 12;
+            PlayerViewScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            PlayerViewScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            PlayerViewScaleTransform.ScaleX = 0.985;
+            PlayerViewScaleTransform.ScaleY = 0.985;
+
+            InlinePlayerPanel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
+            PlayerViewTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(12, 0, duration) { EasingFunction = ease });
+            PlayerViewScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.985, 1, duration) { EasingFunction = ease });
+            PlayerViewScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.985, 1, duration) { EasingFunction = ease });
         }
+
+        // Start WASAPI output sinks off the UI thread so the card transition stays 60fps smooth.
+        await Task.Run(() => _audioSyncEngine.StartDirectPcmAsync(targets, 48000, 2, 16));
 
         using var media = new Media(_libVlc, new Uri(video.FullPath));
         _mediaPlayer.Play(media);
@@ -814,7 +868,9 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(() =>
         {
-            PlayerTotalTimeText.Text = FormatMediaTime(e.Length);
+            string formatted = FormatMediaTime(e.Length);
+            PlayerTotalTimeText.Text = formatted;
+            FullscreenTotalTimeText.Text = formatted;
         });
     }
 
@@ -833,10 +889,14 @@ public partial class MainWindow : Window
                 return;
             }
 
-            PlayerCurrentTimeText.Text = FormatMediaTime(e.Time);
+            string formattedTime = FormatMediaTime(e.Time);
+            PlayerCurrentTimeText.Text = formattedTime;
+            FullscreenCurrentTimeText.Text = formattedTime;
             if (length > 0)
             {
-                PlayerSeekSlider.Value = Math.Clamp(e.Time * 1000.0 / length, 0, 1000);
+                double sliderVal = Math.Clamp(e.Time * 1000.0 / length, 0, 1000);
+                PlayerSeekSlider.Value = sliderVal;
+                FullscreenSeekSlider.Value = sliderVal;
             }
         });
     }
@@ -856,9 +916,15 @@ public partial class MainWindow : Window
 
     private void UpdatePlayerPlayPauseVisual(bool isPlaying)
     {
-        PlayerPlayPauseLabel.Text = isPlaying ? "Pause" : "Play";
-        PlayerPlayPauseIcon.Data = Geometry.Parse(
+        string label = isPlaying ? "Pause" : "Play";
+        var iconGeometry = Geometry.Parse(
             isPlaying ? "M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z" : "M8,5 V19 L19,12 Z");
+
+        PlayerPlayPauseLabel.Text = label;
+        PlayerPlayPauseIcon.Data = iconGeometry;
+
+        FullscreenPlayPauseLabel.Text = label;
+        FullscreenPlayPauseIcon.Data = iconGeometry;
     }
 
     private async void BackToLibraryButton_Click(object sender, RoutedEventArgs e)
@@ -884,22 +950,23 @@ public partial class MainWindow : Window
             await _audioSyncEngine.StopAsync();
         }
 
-        InlinePlayerPanel.Visibility = Visibility.Collapsed;
-        FolderPathBarGrid.Visibility = Visibility.Visible;
-
-        if (VideoFilesItemsControl.Items.Count > 0)
+        AnimateElementFadeOut(InlinePlayerPanel, () =>
         {
-            EmptyFolderPrompt.Visibility = Visibility.Collapsed;
-            VideoLibraryPanel.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            VideoLibraryPanel.Visibility = Visibility.Collapsed;
-            EmptyFolderPrompt.Visibility = Visibility.Visible;
-        }
+            FolderPathBarGrid.Visibility = Visibility.Visible;
+            if (VideoFilesItemsControl.Items.Count > 0)
+            {
+                EmptyFolderPrompt.Visibility = Visibility.Collapsed;
+                VideoLibraryPanel.Visibility = Visibility.Visible;
+                AnimatePageEntrance(VideoLibraryPanel, VideoLibraryTransform);
+            }
+            else
+            {
+                VideoLibraryPanel.Visibility = Visibility.Collapsed;
+                EmptyFolderPrompt.Visibility = Visibility.Visible;
+            }
+        });
 
         HomeNavButton.IsChecked = true;
-        ShowActiveTabPage("Home");
     }
 
     private List<AudioDeviceItem> GetPlayerTargetDevices()
@@ -948,6 +1015,8 @@ public partial class MainWindow : Window
         _mediaPlayer?.Stop();
         PlayerSeekSlider.Value = 0;
         PlayerCurrentTimeText.Text = "00:00";
+        FullscreenSeekSlider.Value = 0;
+        FullscreenCurrentTimeText.Text = "00:00";
 
         if (_audioSyncEngine.IsDirectPcmMode)
         {
@@ -967,8 +1036,13 @@ public partial class MainWindow : Window
 
         long target = Math.Clamp(_mediaPlayer.Time + deltaMs, 0, _mediaPlayer.Length);
         _mediaPlayer.Time = target;
-        PlayerCurrentTimeText.Text = FormatMediaTime(target);
-        PlayerSeekSlider.Value = target * 1000.0 / _mediaPlayer.Length;
+        string formatted = FormatMediaTime(target);
+        double sliderValue = target * 1000.0 / _mediaPlayer.Length;
+
+        PlayerCurrentTimeText.Text = formatted;
+        PlayerSeekSlider.Value = sliderValue;
+        FullscreenCurrentTimeText.Text = formatted;
+        FullscreenSeekSlider.Value = sliderValue;
     }
 
     private void PlayerSeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -978,16 +1052,46 @@ public partial class MainWindow : Window
 
     private void PlayerSeekSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        CommitSeekFromSlider(PlayerSeekSlider);
+    }
+
+    private void FullscreenSeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _isSeekingSlider = true;
+        _fullscreenHudTimer.Stop();
+    }
+
+    private void FullscreenSeekSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        CommitSeekFromSlider(FullscreenSeekSlider);
+        if (_isFullscreen && _isFullscreenHudVisible)
+        {
+            _fullscreenHudTimer.Stop();
+            _fullscreenHudTimer.Start();
+        }
+    }
+
+    private void CommitSeekFromSlider(Slider sourceSlider)
+    {
         if (_mediaPlayer is not null && _mediaPlayer.Length > 0)
         {
-            long targetTime = (long)(PlayerSeekSlider.Value / 1000.0 * _mediaPlayer.Length);
+            long targetTime = (long)(sourceSlider.Value / 1000.0 * _mediaPlayer.Length);
             _mediaPlayer.Time = Math.Clamp(targetTime, 0, _mediaPlayer.Length);
-            PlayerCurrentTimeText.Text = FormatMediaTime(_mediaPlayer.Time);
+            string formatted = FormatMediaTime(_mediaPlayer.Time);
+            double syncedValue = Math.Clamp(_mediaPlayer.Time * 1000.0 / _mediaPlayer.Length, 0, 1000);
+
+            PlayerCurrentTimeText.Text = formatted;
+            PlayerSeekSlider.Value = syncedValue;
+            FullscreenCurrentTimeText.Text = formatted;
+            FullscreenSeekSlider.Value = syncedValue;
         }
         _isSeekingSlider = false;
     }
 
-    private void AudioTrackButton_Click(object sender, RoutedEventArgs e)
+    private void AudioTrackButton_Click(object sender, RoutedEventArgs e) => ShowAudioTrackMenu(AudioTrackButton);
+    private void FullscreenAudioTrackButton_Click(object sender, RoutedEventArgs e) => ShowAudioTrackMenu(FullscreenAudioTrackButton);
+
+    private void ShowAudioTrackMenu(FrameworkElement placementTarget)
     {
         if (_mediaPlayer is null)
         {
@@ -1015,12 +1119,15 @@ public partial class MainWindow : Window
             menu.Items.Add(new MenuItem { Header = "No alternate audio tracks", IsEnabled = false });
         }
 
-        menu.PlacementTarget = AudioTrackButton;
+        menu.PlacementTarget = placementTarget;
         menu.Placement = PlacementMode.Top;
         menu.IsOpen = true;
     }
 
-    private void SubtitleTrackButton_Click(object sender, RoutedEventArgs e)
+    private void SubtitleTrackButton_Click(object sender, RoutedEventArgs e) => ShowSubtitleTrackMenu(SubtitleTrackButton);
+    private void FullscreenSubtitleTrackButton_Click(object sender, RoutedEventArgs e) => ShowSubtitleTrackMenu(FullscreenSubtitleTrackButton);
+
+    private void ShowSubtitleTrackMenu(FrameworkElement placementTarget)
     {
         if (_mediaPlayer is null)
         {
@@ -1048,32 +1155,103 @@ public partial class MainWindow : Window
             menu.Items.Add(new MenuItem { Header = "No subtitle tracks available", IsEnabled = false });
         }
 
-        menu.PlacementTarget = SubtitleTrackButton;
+        menu.PlacementTarget = placementTarget;
         menu.Placement = PlacementMode.Top;
         menu.IsOpen = true;
     }
 
     private void QuickSyncHudButton_Click(object sender, RoutedEventArgs e)
     {
-        QuickSyncDrawer.Visibility = QuickSyncDrawer.Visibility == Visibility.Visible
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        bool open = QuickSyncDrawer.Visibility != Visibility.Visible || QuickSyncDrawer.Width < 150;
+        var duration = TimeSpan.FromMilliseconds(300);
+        var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
+
+        if (open)
+        {
+            QuickSyncDrawer.Visibility = Visibility.Visible;
+            QuickSyncDrawer.Margin = new Thickness(14, 0, 0, 0);
+
+            var widthAnim = new DoubleAnimation(QuickSyncDrawer.ActualWidth, 300, duration) { EasingFunction = ease };
+            var opacityAnim = new DoubleAnimation(QuickSyncDrawer.Opacity, 1, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease };
+
+            QuickSyncDrawer.BeginAnimation(WidthProperty, widthAnim);
+            QuickSyncDrawer.BeginAnimation(OpacityProperty, opacityAnim);
+        }
+        else
+        {
+            var widthAnim = new DoubleAnimation(QuickSyncDrawer.ActualWidth, 0, duration) { EasingFunction = ease };
+            var opacityAnim = new DoubleAnimation(QuickSyncDrawer.Opacity, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease };
+            widthAnim.Completed += (_, _) =>
+            {
+                QuickSyncDrawer.Visibility = Visibility.Collapsed;
+                QuickSyncDrawer.Margin = new Thickness(0);
+            };
+
+            QuickSyncDrawer.BeginAnimation(WidthProperty, widthAnim);
+            QuickSyncDrawer.BeginAnimation(OpacityProperty, opacityAnim);
+
+            if (_isFullscreen && _isFullscreenHudVisible)
+            {
+                _fullscreenHudTimer.Stop();
+                _fullscreenHudTimer.Start();
+            }
+        }
     }
 
     private void TheaterModeButton_Click(object sender, RoutedEventArgs e) => SetTheaterMode(!_isTheaterMode);
 
     private void SetTheaterMode(bool theater)
     {
-        _isTheaterMode = theater;
-        if (!_isFullscreen)
+        if (_isTheaterMode == theater)
         {
-            BluetoothDevicesCardBorder.Visibility = theater ? Visibility.Collapsed : Visibility.Visible;
+            return;
         }
+
+        _isTheaterMode = theater;
         TheaterModeButtonText.Text = theater ? "Collapse" : "Expand";
+
+        if (_isFullscreen)
+        {
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(320);
+        var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
+
+        if (theater)
+        {
+            var scaleAnim = new DoubleAnimation(1, 0, duration) { EasingFunction = ease };
+            var fadeAnim = new DoubleAnimation(BluetoothDevicesCardBorder.Opacity, 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease };
+            var marginAnim = new ThicknessAnimation(new Thickness(0, 18, 0, 0), new Thickness(0), duration) { EasingFunction = ease };
+            scaleAnim.Completed += (_, _) =>
+            {
+                if (_isTheaterMode && !_isFullscreen)
+                {
+                    BluetoothDevicesCardBorder.Visibility = Visibility.Collapsed;
+                }
+            };
+
+            BluetoothCardScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+            BluetoothDevicesCardBorder.BeginAnimation(OpacityProperty, fadeAnim);
+            BluetoothDevicesCardBorder.BeginAnimation(MarginProperty, marginAnim);
+        }
+        else
+        {
+            BluetoothDevicesCardBorder.Visibility = Visibility.Visible;
+            BluetoothCardScaleTransform.ScaleY = 0;
+            BluetoothDevicesCardBorder.Opacity = 0;
+
+            var scaleAnim = new DoubleAnimation(0, 1, duration) { EasingFunction = ease };
+            var fadeAnim = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease };
+            var marginAnim = new ThicknessAnimation(new Thickness(0), new Thickness(0, 18, 0, 0), duration) { EasingFunction = ease };
+
+            BluetoothCardScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+            BluetoothDevicesCardBorder.BeginAnimation(OpacityProperty, fadeAnim);
+            BluetoothDevicesCardBorder.BeginAnimation(MarginProperty, marginAnim);
+        }
     }
 
     private void FullscreenButton_Click(object sender, RoutedEventArgs e) => SetFullscreen(!_isFullscreen);
-    private void PlayerVideoView_MouseDoubleClick(object sender, MouseButtonEventArgs e) => SetFullscreen(!_isFullscreen);
 
     private void SetFullscreen(bool fullscreen)
     {
@@ -1089,6 +1267,8 @@ public partial class MainWindow : Window
             _preFullscreenWindowState = WindowState;
             TopNavGrid.Visibility = Visibility.Collapsed;
             BluetoothDevicesCardBorder.Visibility = Visibility.Collapsed;
+            PlayerHeaderBar.Visibility = Visibility.Collapsed;
+            PlayerTransportBar.Visibility = Visibility.Collapsed;
             RootLayoutGrid.Margin = new Thickness(0);
             Grid.SetRow(HomeViewGrid, 0);
             Grid.SetRowSpan(HomeViewGrid, 2);
@@ -1096,15 +1276,46 @@ public partial class MainWindow : Window
             HomeTopCardBorder.CornerRadius = new CornerRadius(0);
             HomeTopCardBorder.BorderThickness = new Thickness(0);
             InlinePlayerPanel.CornerRadius = new CornerRadius(0);
+            PlayerStageContainer.Margin = new Thickness(0);
+            VideoStageBorder.CornerRadius = new CornerRadius(0);
             WindowStyle = WindowStyle.None;
             WindowState = WindowState.Maximized;
             FullscreenButtonText.Text = "Exit Fullscreen (Esc)";
+
+            // Keep top & bottom floating HUD completely hidden until deliberate mouse movement
+            _fullscreenHudTimer.Stop();
+            _isFullscreenHudVisible = false;
+            _hasLastFullscreenMousePos = false;
+            FullscreenHudOverlay.BeginAnimation(OpacityProperty, null);
+            FullscreenTopHudTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            FullscreenBottomHudTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            FullscreenHudOverlay.Opacity = 0;
+            FullscreenHudOverlay.IsHitTestVisible = false;
+            FullscreenHudOverlay.Visibility = Visibility.Collapsed;
+            FullscreenTopHudTransform.Y = -24;
+            FullscreenBottomHudTransform.Y = 24;
+            VideoViewOverlayGrid.Cursor = Cursors.None;
+
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => VideoViewOverlayGrid.Focus());
         }
         else
         {
+            _fullscreenHudTimer.Stop();
+            _isFullscreenHudVisible = false;
+            _hasLastFullscreenMousePos = false;
+            FullscreenHudOverlay.BeginAnimation(OpacityProperty, null);
+            FullscreenTopHudTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            FullscreenBottomHudTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            FullscreenHudOverlay.Opacity = 0;
+            FullscreenHudOverlay.IsHitTestVisible = false;
+            FullscreenHudOverlay.Visibility = Visibility.Collapsed;
+            VideoViewOverlayGrid.Cursor = null;
+
             WindowStyle = WindowStyle.SingleBorderWindow;
             WindowState = _preFullscreenWindowState;
             TopNavGrid.Visibility = Visibility.Visible;
+            PlayerHeaderBar.Visibility = Visibility.Visible;
+            PlayerTransportBar.Visibility = Visibility.Visible;
             RootLayoutGrid.Margin = new Thickness(36, 20, 36, 24);
             Grid.SetRow(HomeViewGrid, 1);
             Grid.SetRowSpan(HomeViewGrid, 1);
@@ -1112,9 +1323,162 @@ public partial class MainWindow : Window
             HomeTopCardBorder.CornerRadius = new CornerRadius(22);
             HomeTopCardBorder.BorderThickness = new Thickness(1);
             InlinePlayerPanel.CornerRadius = new CornerRadius(21);
-            BluetoothDevicesCardBorder.Visibility = _isTheaterMode ? Visibility.Collapsed : Visibility.Visible;
+            PlayerStageContainer.Margin = new Thickness(24, 0, 24, 0);
+            VideoStageBorder.CornerRadius = new CornerRadius(16);
+
+            if (_isTheaterMode)
+            {
+                BluetoothDevicesCardBorder.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                BluetoothDevicesCardBorder.BeginAnimation(MarginProperty, null);
+                BluetoothDevicesCardBorder.BeginAnimation(OpacityProperty, null);
+                BluetoothCardScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                BluetoothDevicesCardBorder.Margin = new Thickness(0, 18, 0, 0);
+                BluetoothDevicesCardBorder.Opacity = 1;
+                BluetoothCardScaleTransform.ScaleY = 1;
+                BluetoothDevicesCardBorder.Visibility = Visibility.Visible;
+            }
+
             FullscreenButtonText.Text = "Fullscreen (F)";
         }
+    }
+
+    private void VideoViewOverlayGrid_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isFullscreen)
+        {
+            return;
+        }
+
+        Point currentPos = e.GetPosition(VideoViewOverlayGrid);
+        if (!_hasLastFullscreenMousePos)
+        {
+            // Ignore the first layout/activation MouseMove so fullscreen opens clean with hidden panels
+            _lastFullscreenMousePos = currentPos;
+            _hasLastFullscreenMousePos = true;
+            return;
+        }
+
+        double dx = currentPos.X - _lastFullscreenMousePos.X;
+        double dy = currentPos.Y - _lastFullscreenMousePos.Y;
+        if (Math.Abs(dx) < 3.0 && Math.Abs(dy) < 3.0)
+        {
+            return;
+        }
+
+        _lastFullscreenMousePos = currentPos;
+        SetFullscreenHudVisible(true);
+        _fullscreenHudTimer.Stop();
+        _fullscreenHudTimer.Start();
+    }
+
+    private void VideoViewOverlayGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var source = e.OriginalSource as DependencyObject;
+        if (source is not null &&
+            (IsDescendantOf(source, FullscreenTopHud) || IsDescendantOf(source, FullscreenBottomHud)))
+        {
+            return;
+        }
+
+        VideoViewOverlayGrid.Focus();
+        if (e.ClickCount == 2)
+        {
+            SetFullscreen(!_isFullscreen);
+            e.Handled = true;
+        }
+    }
+
+    private void FullscreenHudTimer_Tick(object? sender, EventArgs e)
+    {
+        if (!_isFullscreen)
+        {
+            _fullscreenHudTimer.Stop();
+            return;
+        }
+
+        if (_isSeekingSlider ||
+            FullscreenTopHud.IsMouseOver ||
+            FullscreenBottomHud.IsMouseOver ||
+            QuickSyncDrawer.Visibility == Visibility.Visible)
+        {
+            return;
+        }
+
+        _fullscreenHudTimer.Stop();
+        SetFullscreenHudVisible(false);
+    }
+
+    private void SetFullscreenHudVisible(bool visible)
+    {
+        if (_isFullscreenHudVisible == visible)
+        {
+            return;
+        }
+
+        _isFullscreenHudVisible = visible;
+
+        if (visible)
+        {
+            VideoViewOverlayGrid.Cursor = null;
+            FullscreenHudOverlay.Visibility = Visibility.Visible;
+            FullscreenHudOverlay.IsHitTestVisible = true;
+
+            var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
+            var fadeDuration = TimeSpan.FromMilliseconds(220);
+            var slideDuration = TimeSpan.FromMilliseconds(260);
+
+            FullscreenHudOverlay.BeginAnimation(
+                OpacityProperty,
+                new DoubleAnimation(FullscreenHudOverlay.Opacity, 1, fadeDuration) { EasingFunction = ease });
+            FullscreenTopHudTransform.BeginAnimation(
+                TranslateTransform.YProperty,
+                new DoubleAnimation(FullscreenTopHudTransform.Y, 0, slideDuration) { EasingFunction = ease });
+            FullscreenBottomHudTransform.BeginAnimation(
+                TranslateTransform.YProperty,
+                new DoubleAnimation(FullscreenBottomHudTransform.Y, 0, slideDuration) { EasingFunction = ease });
+        }
+        else
+        {
+            VideoViewOverlayGrid.Cursor = Cursors.None;
+            FullscreenHudOverlay.IsHitTestVisible = false;
+
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var fadeDuration = TimeSpan.FromMilliseconds(320);
+
+            var fadeOut = new DoubleAnimation(FullscreenHudOverlay.Opacity, 0, fadeDuration) { EasingFunction = ease };
+            fadeOut.Completed += (_, _) =>
+            {
+                if (!_isFullscreenHudVisible)
+                {
+                    FullscreenHudOverlay.Visibility = Visibility.Collapsed;
+                }
+            };
+
+            FullscreenHudOverlay.BeginAnimation(OpacityProperty, fadeOut);
+            FullscreenTopHudTransform.BeginAnimation(
+                TranslateTransform.YProperty,
+                new DoubleAnimation(FullscreenTopHudTransform.Y, -24, fadeDuration) { EasingFunction = ease });
+            FullscreenBottomHudTransform.BeginAnimation(
+                TranslateTransform.YProperty,
+                new DoubleAnimation(FullscreenBottomHudTransform.Y, 24, fadeDuration) { EasingFunction = ease });
+        }
+    }
+
+    private static bool IsDescendantOf(DependencyObject node, DependencyObject ancestor)
+    {
+        DependencyObject? current = node;
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, ancestor))
+            {
+                return true;
+            }
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return false;
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)

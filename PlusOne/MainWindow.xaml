@@ -505,6 +505,7 @@
                         Background="{StaticResource CardBackgroundBrush}"
                         CornerRadius="21"
                         ClipToBounds="True"
+                        RenderTransformOrigin="0.5,0.5"
                         Visibility="Collapsed">
                     <Border.RenderTransform>
                         <TransformGroup>
@@ -624,8 +625,218 @@
                                     CornerRadius="16"
                                     ClipToBounds="True">
                                 <vlc:VideoView x:Name="PlayerVideoView"
-                                               Background="#111111"
-                                               MouseDoubleClick="PlayerVideoView_MouseDoubleClick"/>
+                                               Background="#111111">
+                                    <!-- Transparent overlay hosted in VideoView ForegroundWindow (handles fullscreen mouse/keys above HWND) -->
+                                    <Grid x:Name="VideoViewOverlayGrid"
+                                          Background="#01000000"
+                                          Focusable="True"
+                                          MouseMove="VideoViewOverlayGrid_MouseMove"
+                                          MouseLeftButtonDown="VideoViewOverlayGrid_MouseLeftButtonDown"
+                                          PreviewKeyDown="Window_PreviewKeyDown">
+
+                                        <!-- Fullscreen Floating HUD (Hidden until mouse moves) -->
+                                        <Grid x:Name="FullscreenHudOverlay"
+                                              Opacity="0"
+                                              IsHitTestVisible="False"
+                                              Visibility="Collapsed">
+
+                                            <!-- Top Floating Pill -->
+                                            <Border x:Name="FullscreenTopHud"
+                                                    VerticalAlignment="Top"
+                                                    Margin="24,18,24,0"
+                                                    Background="#F2F5F2ED"
+                                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="18"
+                                                    Padding="18,10"
+                                                    Effect="{StaticResource CardShadowEffect}">
+                                                <Border.RenderTransform>
+                                                    <TranslateTransform x:Name="FullscreenTopHudTransform" Y="-8"/>
+                                                </Border.RenderTransform>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                                                        <TextBlock x:Name="FullscreenVideoTitleText"
+                                                                   Text="Now Playing"
+                                                                   FontSize="15"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   MaxWidth="520"
+                                                                   VerticalAlignment="Center"/>
+                                                        <Border Margin="12,0,0,0"
+                                                                Background="{StaticResource InsetSurfaceBrush}"
+                                                                BorderBrush="{StaticResource InsetBorderBrush}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="12"
+                                                                Padding="10,4"
+                                                                VerticalAlignment="Center">
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <Ellipse Width="6" Height="6" Fill="#10B981" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                                <TextBlock x:Name="FullscreenAudioBadgeText"
+                                                                           Text="Direct Sync"
+                                                                           FontSize="11.5"
+                                                                           FontWeight="Medium"
+                                                                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Height="34"
+                                                                Padding="14,0"
+                                                                Style="{StaticResource OutlinePillButtonStyle}"
+                                                                Click="QuickSyncHudButton_Click">
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <Viewbox Width="13" Height="13" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                                    <Canvas Width="24" Height="24">
+                                                                        <Path Data="{StaticResource SyncIconGeometry}"
+                                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                              StrokeThickness="1.9"
+                                                                              StrokeLineJoin="Round"
+                                                                              StrokeStartLineCap="Round"
+                                                                              StrokeEndLineCap="Round"
+                                                                              Fill="Transparent"/>
+                                                                    </Canvas>
+                                                                </Viewbox>
+                                                                <TextBlock Text="Sync &amp; Volume" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Button>
+
+                                                        <Button Height="34"
+                                                                Padding="14,0"
+                                                                Margin="8,0,0,0"
+                                                                Style="{StaticResource DarkPillButtonStyle}"
+                                                                Click="FullscreenButton_Click">
+                                                            <TextBlock Text="Exit Fullscreen (Esc)" FontSize="12" VerticalAlignment="Center"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- Bottom Floating Pill -->
+                                            <Border x:Name="FullscreenBottomHud"
+                                                    VerticalAlignment="Bottom"
+                                                    Margin="24,0,24,22"
+                                                    Background="#F2F5F2ED"
+                                                    BorderBrush="{StaticResource CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="18"
+                                                    Padding="20,12,20,14"
+                                                    Effect="{StaticResource CardShadowEffect}">
+                                                <Border.RenderTransform>
+                                                    <TranslateTransform x:Name="FullscreenBottomHudTransform" Y="8"/>
+                                                </Border.RenderTransform>
+                                                <StackPanel>
+                                                    <Grid Margin="0,0,0,10">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <TextBlock x:Name="FullscreenCurrentTimeText"
+                                                                   Grid.Column="0"
+                                                                   Text="00:00"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="0,0,12,0"/>
+
+                                                        <Slider x:Name="FullscreenSeekSlider"
+                                                                Grid.Column="1"
+                                                                Style="{StaticResource VolumeSliderStyle}"
+                                                                Minimum="0"
+                                                                Maximum="1000"
+                                                                PreviewMouseLeftButtonDown="FullscreenSeekSlider_PreviewMouseLeftButtonDown"
+                                                                PreviewMouseLeftButtonUp="FullscreenSeekSlider_PreviewMouseLeftButtonUp"/>
+
+                                                        <TextBlock x:Name="FullscreenTotalTimeText"
+                                                                   Grid.Column="2"
+                                                                   Text="00:00"
+                                                                   FontSize="12"
+                                                                   FontWeight="Medium"
+                                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="12,0,0,0"/>
+                                                    </Grid>
+
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Button Height="34"
+                                                                    Padding="12,0"
+                                                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                                                    Click="PlayerSkipBack_Click">
+                                                                <TextBlock Text="-10s" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            </Button>
+
+                                                            <Button Height="36"
+                                                                    Padding="18,0"
+                                                                    Margin="8,0"
+                                                                    Style="{StaticResource DarkPillButtonStyle}"
+                                                                    Click="PlayerPlayPause_Click">
+                                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <Viewbox Width="12" Height="12" Margin="0,0,7,0" VerticalAlignment="Center">
+                                                                        <Canvas Width="24" Height="24">
+                                                                            <Path x:Name="FullscreenPlayPauseIcon"
+                                                                                  Data="M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z"
+                                                                                  Fill="{StaticResource TextOnDarkBrush}"/>
+                                                                        </Canvas>
+                                                                    </Viewbox>
+                                                                    <TextBlock x:Name="FullscreenPlayPauseLabel" Text="Pause" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                                </StackPanel>
+                                                            </Button>
+
+                                                            <Button Height="34"
+                                                                    Padding="12,0"
+                                                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                                                    Click="PlayerSkipForward_Click">
+                                                                <TextBlock Text="+10s" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            </Button>
+
+                                                            <Button Height="34"
+                                                                    Padding="12,0"
+                                                                    Margin="8,0,0,0"
+                                                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                                                    Click="PlayerStop_Click">
+                                                                <TextBlock Text="Stop" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            </Button>
+                                                        </StackPanel>
+
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Button x:Name="FullscreenAudioTrackButton"
+                                                                    Height="34"
+                                                                    Padding="14,0"
+                                                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                                                    Click="FullscreenAudioTrackButton_Click">
+                                                                <TextBlock Text="Audio Track" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            </Button>
+
+                                                            <Button x:Name="FullscreenSubtitleTrackButton"
+                                                                    Height="34"
+                                                                    Padding="14,0"
+                                                                    Margin="8,0,0,0"
+                                                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                                                    Click="FullscreenSubtitleTrackButton_Click">
+                                                                <TextBlock Text="Subtitles" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            </Button>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </Grid>
+                                </vlc:VideoView>
                             </Border>
 
                             <!-- Quick Sync HUD Drawer (Warm-stone inset card matching Device Manager) -->
