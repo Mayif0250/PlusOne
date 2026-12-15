@@ -4,22 +4,24 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:PlusOne"
+        xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         mc:Ignorable="d"
         Title="PlusOne"
         WindowStartupLocation="Manual"
         Background="{StaticResource PageFillBrush}"
         FontFamily="Segoe UI Variable Text, Segoe UI"
         UseLayoutRounding="True"
-        TextOptions.TextFormattingMode="Ideal">
+        TextOptions.TextFormattingMode="Ideal"
+        PreviewKeyDown="Window_PreviewKeyDown">
 
-    <Grid Margin="36,20,36,24">
+    <Grid x:Name="RootLayoutGrid" Margin="36,20,36,24">
         <Grid.RowDefinitions>
             <RowDefinition Height="52"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
         <!-- Top Dynamic Island Navbar & Settings Button -->
-        <Grid Grid.Row="0" Height="52" Panel.ZIndex="10">
+        <Grid x:Name="TopNavGrid" Grid.Row="0" Height="52" Panel.ZIndex="10">
             <!-- Centered Dynamic Island -->
             <Border x:Name="DynamicIslandBorder"
                     Width="244"
@@ -264,26 +266,95 @@
                             </Border>
                         </StackPanel>
 
-                        <Button Grid.Column="1"
-                                Height="32"
-                                Padding="12,0"
-                                Style="{StaticResource OutlinePillButtonStyle}"
-                                Click="RescanFolderButton_Click">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <Viewbox Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
-                                    <Canvas Width="24" Height="24">
-                                        <Path Data="{StaticResource SyncIconGeometry}"
-                                              Stroke="{StaticResource PrimaryDarkBrush}"
-                                              StrokeThickness="1.9"
-                                              StrokeLineJoin="Round"
-                                              StrokeStartLineCap="Round"
-                                              StrokeEndLineCap="Round"
-                                              Fill="Transparent"/>
-                                    </Canvas>
-                                </Viewbox>
-                                <TextBlock Text="Rescan" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Player Mode Switcher (Default: PlusOne Player) -->
+                            <Border Background="{StaticResource InsetSurfaceBrush}"
+                                    BorderBrush="{StaticResource InsetBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="3"
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="BuiltInPlayerModeRadio"
+                                                 GroupName="PlaybackMode"
+                                                 Tag="BuiltIn"
+                                                 IsChecked="True"
+                                                 Cursor="Hand"
+                                                 Checked="PlayerModeRadio_Checked">
+                                        <RadioButton.Template>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="Pill"
+                                                        Background="Transparent"
+                                                        CornerRadius="7"
+                                                        Padding="10,4">
+                                                    <TextBlock x:Name="Label"
+                                                               Text="PlusOne Player"
+                                                               FontSize="11.5"
+                                                               FontWeight="Medium"
+                                                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource PrimaryDarkBrush}"/>
+                                                        <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextOnDarkBrush}"/>
+                                                        <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </RadioButton.Template>
+                                    </RadioButton>
+
+                                    <RadioButton x:Name="ExternalPlayerModeRadio"
+                                                 GroupName="PlaybackMode"
+                                                 Tag="External"
+                                                 Cursor="Hand"
+                                                 Checked="PlayerModeRadio_Checked">
+                                        <RadioButton.Template>
+                                            <ControlTemplate TargetType="RadioButton">
+                                                <Border x:Name="Pill"
+                                                        Background="Transparent"
+                                                        CornerRadius="7"
+                                                        Padding="10,4">
+                                                    <TextBlock x:Name="Label"
+                                                               Text="External"
+                                                               FontSize="11.5"
+                                                               FontWeight="Medium"
+                                                               Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Pill" Property="Background" Value="{StaticResource PrimaryDarkBrush}"/>
+                                                        <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextOnDarkBrush}"/>
+                                                        <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </RadioButton.Template>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Border>
+
+                            <Button Height="32"
+                                    Padding="12,0"
+                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                    Click="RescanFolderButton_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Viewbox Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="{StaticResource SyncIconGeometry}"
+                                                  Stroke="{StaticResource PrimaryDarkBrush}"
+                                                  StrokeThickness="1.9"
+                                                  StrokeLineJoin="Round"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"
+                                                  Fill="Transparent"/>
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="Rescan" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
 
                     <ScrollViewer Grid.Row="1"
@@ -1293,11 +1364,39 @@
                                 Padding="22"
                                 Margin="0,0,0,16">
                             <StackPanel>
-                                <TextBlock Text="Audio Engine"
+                                <TextBlock Text="Audio &amp; Playback Engine"
                                            FontSize="16"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource TextPrimaryBrush}"
                                            Margin="0,0,0,16"/>
+
+                                <!-- Default Video Player -->
+                                <Grid Margin="0,0,0,14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="260"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Default Video Player"
+                                                   FontSize="13.5"
+                                                   FontWeight="Medium"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                                        <TextBlock Text="PlusOne Player routes audio directly to all headsets; External opens your OS player via loopback"
+                                                   FontSize="12"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                    <ComboBox x:Name="PlaybackModeComboBox"
+                                              Grid.Column="1"
+                                              Height="38"
+                                              VerticalContentAlignment="Center"
+                                              SelectionChanged="PlaybackModeComboBox_SelectionChanged">
+                                        <ComboBoxItem Content="PlusOne Built-in Player (Default)" Tag="BuiltIn"/>
+                                        <ComboBoxItem Content="External Player (System Default)" Tag="External"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,14"/>
 
                                 <!-- Capture Source -->
                                 <Grid Margin="0,0,0,14">
@@ -1434,6 +1533,398 @@
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- Page 5: Integrated Video Player View -->
+        <Border x:Name="PlayerViewBorder"
+                Grid.Row="1"
+                Margin="0,18,0,0"
+                Background="#0F1116"
+                BorderBrush="#232834"
+                BorderThickness="1"
+                CornerRadius="22"
+                ClipToBounds="True"
+                Effect="{StaticResource CardShadowEffect}"
+                Visibility="Collapsed">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="PlayerViewTransform" Y="0"/>
+            </Border.RenderTransform>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="56"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Top Player Header Bar -->
+                <Border Grid.Row="0"
+                        Background="#151922"
+                        BorderBrush="#242936"
+                        BorderThickness="0,0,0,1"
+                        Padding="18,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0"
+                                Height="34"
+                                Padding="14,0"
+                                Style="{StaticResource OutlinePillButtonStyle}"
+                                Background="#202532"
+                                BorderBrush="#31384B"
+                                Foreground="#F3F4F6"
+                                Click="BackToLibraryButton_Click">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="←" FontSize="13" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="Back" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0">
+                            <TextBlock x:Name="PlayerVideoTitleText"
+                                       Text="Now Playing"
+                                       FontSize="14.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="#F9FAFB"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxWidth="460"
+                                       VerticalAlignment="Center"/>
+                            <Border Margin="12,0,0,0"
+                                    Background="#182D26"
+                                    BorderBrush="#10B981"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="10,3"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="PlayerAudioBadgeText"
+                                           Text="Direct Multi-Device Sync"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="#34D399"/>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="QuickSyncHudButton"
+                                    Height="34"
+                                    Padding="14,0"
+                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                    Background="#202532"
+                                    BorderBrush="#31384B"
+                                    Foreground="#F3F4F6"
+                                    Click="QuickSyncHudButton_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Viewbox Width="13" Height="13" Margin="0,0,6,0" VerticalAlignment="Center">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="{StaticResource SyncIconGeometry}"
+                                                  Stroke="#F3F4F6"
+                                                  StrokeThickness="1.9"
+                                                  StrokeLineJoin="Round"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"
+                                                  Fill="Transparent"/>
+                                        </Canvas>
+                                    </Viewbox>
+                                    <TextBlock Text="Sync &amp; Volume" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="FullscreenButton"
+                                    Height="34"
+                                    Padding="14,0"
+                                    Margin="10,0,0,0"
+                                    Style="{StaticResource OutlinePillButtonStyle}"
+                                    Background="#202532"
+                                    BorderBrush="#31384B"
+                                    Foreground="#F3F4F6"
+                                    Click="FullscreenButton_Click">
+                                <TextBlock x:Name="FullscreenButtonText" Text="Fullscreen (F)" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Video Surface + Collapsible Quick Sync HUD Drawer -->
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Background="#000000">
+                        <vlc:VideoView x:Name="PlayerVideoView"
+                                       Background="#000000"
+                                       MouseDoubleClick="PlayerVideoView_MouseDoubleClick"/>
+                    </Border>
+
+                    <!-- Quick Sync HUD Drawer (Zero airspace overlap) -->
+                    <Border x:Name="QuickSyncDrawer"
+                            Grid.Column="1"
+                            Width="310"
+                            Background="#151922"
+                            BorderBrush="#242936"
+                            BorderThickness="1,0,0,0"
+                            Padding="16"
+                            Visibility="Collapsed">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                                <TextBlock Text="Live Audio &amp; Sync HUD"
+                                           FontSize="14"
+                                           FontWeight="SemiBold"
+                                           Foreground="#F9FAFB"/>
+                                <TextBlock Text="Adjust earphone volume &amp; delay while watching"
+                                           FontSize="11.5"
+                                           Foreground="#9CA3AF"
+                                           Margin="0,3,0,0"/>
+                            </StackPanel>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="HudDeviceItemsControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,10"
+                                                    Background="#1D222E"
+                                                    BorderBrush="#2C3244"
+                                                    BorderThickness="1"
+                                                    CornerRadius="12"
+                                                    Padding="12">
+                                                <StackPanel>
+                                                    <Grid Margin="0,0,0,8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                            <TextBlock Text="{Binding Name}"
+                                                                       FontSize="13"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="#F9FAFB"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding ConnectionType}"
+                                                                       FontSize="11"
+                                                                       Foreground="#9CA3AF"/>
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1"
+                                                                Width="30"
+                                                                Height="30"
+                                                                Background="{Binding MuteButtonBackground}"
+                                                                Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                                Tag="{Binding}"
+                                                                Click="ToggleMute_Click">
+                                                            <Viewbox Width="13" Height="13">
+                                                                <Canvas Width="24" Height="24">
+                                                                    <Path Data="{StaticResource MuteIconGeometry}"
+                                                                          Stroke="{Binding MuteIconBrush}"
+                                                                          StrokeThickness="1.8"
+                                                                          StrokeLineJoin="Round"
+                                                                          StrokeStartLineCap="Round"
+                                                                          StrokeEndLineCap="Round"
+                                                                          Fill="Transparent"/>
+                                                                </Canvas>
+                                                            </Viewbox>
+                                                        </Button>
+                                                    </Grid>
+
+                                                    <Slider Margin="0,0,0,8"
+                                                            Style="{StaticResource VolumeSliderStyle}"
+                                                            Value="{Binding EffectiveVolume, Mode=TwoWay}"/>
+
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Button Grid.Column="0"
+                                                                Width="28"
+                                                                Height="28"
+                                                                Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                                Tag="{Binding}"
+                                                                Click="DecreaseSync_Click">
+                                                            <Viewbox Width="10" Height="10">
+                                                                <Canvas Width="24" Height="24">
+                                                                    <Path Data="M5,12 H19"
+                                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                          StrokeThickness="2.2"
+                                                                          StrokeStartLineCap="Round"
+                                                                          StrokeEndLineCap="Round"/>
+                                                                </Canvas>
+                                                            </Viewbox>
+                                                        </Button>
+                                                        <TextBlock Grid.Column="1"
+                                                                   Text="{Binding SyncLabel}"
+                                                                   FontSize="11.5"
+                                                                   FontWeight="Medium"
+                                                                   Foreground="#E5E7EB"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center"/>
+                                                        <Button Grid.Column="2"
+                                                                Width="28"
+                                                                Height="28"
+                                                                Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                                Tag="{Binding}"
+                                                                Click="IncreaseSync_Click">
+                                                            <Viewbox Width="10" Height="10">
+                                                                <Canvas Width="24" Height="24">
+                                                                    <Path Data="M12,5 V19 M5,12 H19"
+                                                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                                                          StrokeThickness="2.2"
+                                                                          StrokeStartLineCap="Round"
+                                                                          StrokeEndLineCap="Round"/>
+                                                                </Canvas>
+                                                            </Viewbox>
+                                                        </Button>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Bottom Transport Bar -->
+                <Border Grid.Row="2"
+                        Background="#151922"
+                        BorderBrush="#242936"
+                        BorderThickness="0,1,0,0"
+                        Padding="20,12,20,14">
+                    <StackPanel>
+                        <!-- Seek Timeline -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock x:Name="PlayerCurrentTimeText"
+                                       Grid.Column="0"
+                                       Text="00:00"
+                                       FontSize="12"
+                                       FontWeight="Medium"
+                                       Foreground="#D1D5DB"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0"/>
+
+                            <Slider x:Name="PlayerSeekSlider"
+                                    Grid.Column="1"
+                                    Minimum="0"
+                                    Maximum="1000"
+                                    IsMoveToPointEnabled="True"
+                                    VerticalAlignment="Center"
+                                    Cursor="Hand"
+                                    PreviewMouseLeftButtonDown="PlayerSeekSlider_PreviewMouseLeftButtonDown"
+                                    PreviewMouseLeftButtonUp="PlayerSeekSlider_PreviewMouseLeftButtonUp"/>
+
+                            <TextBlock x:Name="PlayerTotalTimeText"
+                                       Grid.Column="2"
+                                       Text="00:00"
+                                       FontSize="12"
+                                       FontWeight="Medium"
+                                       Foreground="#9CA3AF"
+                                       VerticalAlignment="Center"
+                                       Margin="12,0,0,0"/>
+                        </Grid>
+
+                        <!-- Playback & Track Controls -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Height="34"
+                                        Padding="12,0"
+                                        Style="{StaticResource OutlinePillButtonStyle}"
+                                        Background="#202532"
+                                        BorderBrush="#31384B"
+                                        Foreground="#F3F4F6"
+                                        Click="PlayerSkipBack_Click">
+                                    <TextBlock Text="-10s" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Button>
+
+                                <Button x:Name="PlayerPlayPauseButton"
+                                        Height="36"
+                                        Padding="18,0"
+                                        Margin="8,0"
+                                        Style="{StaticResource DarkPillButtonStyle}"
+                                        Background="#FFFFFF"
+                                        Foreground="#1A1A1A"
+                                        Click="PlayerPlayPause_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Viewbox Width="13" Height="13" Margin="0,0,7,0" VerticalAlignment="Center">
+                                            <Canvas Width="24" Height="24">
+                                                <Path x:Name="PlayerPlayPauseIcon"
+                                                      Data="M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z"
+                                                      Fill="#1A1A1A"/>
+                                            </Canvas>
+                                        </Viewbox>
+                                        <TextBlock x:Name="PlayerPlayPauseLabel" Text="Pause" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <Button Height="34"
+                                        Padding="12,0"
+                                        Style="{StaticResource OutlinePillButtonStyle}"
+                                        Background="#202532"
+                                        BorderBrush="#31384B"
+                                        Foreground="#F3F4F6"
+                                        Click="PlayerSkipForward_Click">
+                                    <TextBlock Text="+10s" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Button>
+
+                                <Button Height="34"
+                                        Padding="12,0"
+                                        Margin="8,0,0,0"
+                                        Style="{StaticResource OutlinePillButtonStyle}"
+                                        Background="#202532"
+                                        BorderBrush="#31384B"
+                                        Foreground="#F3F4F6"
+                                        Click="PlayerStop_Click">
+                                    <TextBlock Text="Stop" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Button>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="AudioTrackButton"
+                                        Height="34"
+                                        Padding="14,0"
+                                        Style="{StaticResource OutlinePillButtonStyle}"
+                                        Background="#202532"
+                                        BorderBrush="#31384B"
+                                        Foreground="#F3F4F6"
+                                        Click="AudioTrackButton_Click">
+                                    <TextBlock Text="Audio Track" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Button>
+
+                                <Button x:Name="SubtitleTrackButton"
+                                        Height="34"
+                                        Padding="14,0"
+                                        Margin="8,0,0,0"
+                                        Style="{StaticResource OutlinePillButtonStyle}"
+                                        Background="#202532"
+                                        BorderBrush="#31384B"
+                                        Foreground="#F3F4F6"
+                                        Click="SubtitleTrackButton_Click">
+                                    <TextBlock Text="Subtitles" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
             </Grid>
         </Border>
     </Grid>

@@ -7,6 +7,7 @@ namespace PlusOne.Models;
 /// </summary>
 public sealed class AppSettings
 {
+    public bool UseBuiltInPlayer { get; set; } = true;
     public string LastVideoFolder { get; set; } = string.Empty;
     public string LoopbackDeviceId { get; set; } = string.Empty;
     public int BufferLatencyMs { get; set; } = 50;

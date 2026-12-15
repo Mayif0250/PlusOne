@@ -23,9 +23,11 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
     private MMDevice? _captureMmDevice;
     private WaveFormat? _captureFormat;
     private bool _isStreaming;
+    private bool _isDirectPcmMode;
     private bool _disposed;
 
     public bool IsStreaming => _isStreaming;
+    public bool IsDirectPcmMode => _isDirectPcmMode;
     public string? CaptureDeviceId { get; private set; }
     public int BufferLatencyMs { get; set; } = 50;
 
@@ -49,6 +51,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
 
         lock (_syncLock)
         {
+            _isDirectPcmMode = false;
             _enumerator = new MMDeviceEnumerator();
             _captureMmDevice = ResolveCaptureDevice(_enumerator, captureDeviceId);
             if (_captureMmDevice is null)
@@ -89,6 +92,81 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
         StreamingStateChanged?.Invoke(this, true);
     }
 
+    public async Task StartDirectPcmAsync(IEnumerable<AudioDeviceItem> targetDevices, int sampleRate = 48000, int channels = 2)
+    {
+        if (_disposed)
+        {
+            throw new ObjectDisposedException(nameof(AudioSyncEngine));
+        }
+
+        await StopAsync().ConfigureAwait(false);
+
+        List<AudioDeviceItem> targets = targetDevices
+            .Where(d => !string.IsNullOrWhiteSpace(d.DeviceId))
+            .GroupBy(d => d.DeviceId, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+
+        lock (_syncLock)
+        {
+            _isDirectPcmMode = true;
+            _enumerator = new MMDeviceEnumerator();
+            CaptureDeviceId = null;
+            _captureFormat = WaveFormat.CreateIeeeFloatWaveFormat(sampleRate, channels);
+
+            foreach (AudioDeviceItem device in targets)
+            {
+                TryAddSinkLocked(device);
+            }
+
+            RecalculateNormalizedDelaysLocked();
+            _isStreaming = true;
+        }
+
+        StreamingStateChanged?.Invoke(this, true);
+    }
+
+    public void PushDirectPcmSamples(ReadOnlySpan<byte> pcmBytes)
+    {
+        if (pcmBytes.IsEmpty)
+        {
+            return;
+        }
+
+        DeviceAudioSink[] activeSinks;
+        lock (_syncLock)
+        {
+            if (!_isStreaming || !_isDirectPcmMode || _sinks.Count == 0)
+            {
+                return;
+            }
+            activeSinks = _sinks.Values.ToArray();
+        }
+
+        foreach (DeviceAudioSink sink in activeSinks)
+        {
+            sink.PushSamples(pcmBytes);
+        }
+    }
+
+    public void FlushBuffers()
+    {
+        DeviceAudioSink[] activeSinks;
+        lock (_syncLock)
+        {
+            if (!_isStreaming || _sinks.Count == 0)
+            {
+                return;
+            }
+            activeSinks = _sinks.Values.ToArray();
+        }
+
+        foreach (DeviceAudioSink sink in activeSinks)
+        {
+            sink.Clear();
+        }
+    }
+
     public Task StopAsync()
     {
         bool wasStreaming;
@@ -97,6 +175,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
             wasStreaming = _isStreaming;
             CleanupLocked();
             _isStreaming = false;
+            _isDirectPcmMode = false;
         }
 
         if (wasStreaming)
@@ -121,7 +200,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
                 return;
             }
 
-            if (string.Equals(device.DeviceId, CaptureDeviceId, StringComparison.OrdinalIgnoreCase))
+            if (!_isDirectPcmMode && string.Equals(device.DeviceId, CaptureDeviceId, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
@@ -427,6 +506,15 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
             if (!_disposed)
             {
                 _buffer.AddSamples(buffer);
+            }
+        }
+
+        public void Clear()
+        {
+            if (!_disposed)
+            {
+                _buffer.ClearBuffer();
+                _delayProvider.Clear();
             }
         }
 

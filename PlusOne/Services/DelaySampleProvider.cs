@@ -54,6 +54,16 @@ public sealed class DelaySampleProvider : ISampleProvider
         }
     }
 
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _writeIndex = 0;
+            _readIndex = 0;
+            _bufferedSamples = 0;
+        }
+    }
+
     public int Read(float[] buffer, int offset, int count)
         => Read(buffer.AsSpan(offset, count));
 

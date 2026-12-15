@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,9 +14,12 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using LibVLCSharp.Shared;
+using LibVLCSharp.Shared.Structures;
 using Microsoft.Win32;
 using PlusOne.Models;
 using PlusOne.Services;
+using VlcMediaPlayer = LibVLCSharp.Shared.MediaPlayer;
 
 namespace PlusOne;
 
@@ -38,6 +42,7 @@ public partial class MainWindow : Window
     private readonly IMediaLibraryService _mediaLibraryService;
     private readonly ISettingsService _settingsService;
     private readonly SyncPulseService _syncPulseService;
+    private readonly object _vlcPcmLock = new();
     private AppSettings _appSettings;
     private IReadOnlyList<AudioDeviceItem> _availableDevices = [];
     private string _selectedFolderPath = string.Empty;
@@ -46,12 +51,25 @@ public partial class MainWindow : Window
     private bool _isTogglingStream;
     private bool _isLoadingSettingsUi;
 
+    private LibVLC? _libVlc;
+    private VlcMediaPlayer? _mediaPlayer;
+    private VlcMediaPlayer.LibVLCAudioPlayCb? _vlcAudioPlayCb;
+    private VlcMediaPlayer.LibVLCAudioPauseCb? _vlcAudioPauseCb;
+    private VlcMediaPlayer.LibVLCAudioResumeCb? _vlcAudioResumeCb;
+    private VlcMediaPlayer.LibVLCAudioFlushCb? _vlcAudioFlushCb;
+    private VlcMediaPlayer.LibVLCAudioDrainCb? _vlcAudioDrainCb;
+    private byte[] _vlcAudioScratch = Array.Empty<byte>();
+    private bool _isSeekingSlider;
+    private bool _isFullscreen;
+    private WindowState _preFullscreenWindowState = WindowState.Normal;
+
     public MainWindow()
     {
         InitializeComponent();
         ApplyScreenSizing();
         _deviceNameLabels = [DeviceName0, DeviceName1, DeviceName2, DeviceName3];
         DeviceCardsItemsControl.ItemsSource = _managedDevices;
+        HudDeviceItemsControl.ItemsSource = _managedDevices;
 
         _settingsService = new SettingsService();
         _appSettings = _settingsService.Load();
@@ -69,6 +87,7 @@ public partial class MainWindow : Window
         _audioSyncEngine.EngineError += AudioSyncEngine_EngineError;
         _syncPulseService.PlayingStateChanged += SyncPulseService_PlayingStateChanged;
 
+        InitializePlayerModeToggle();
         RefreshAudioDevices(autoPopulateManaged: true);
 
         if (!string.IsNullOrWhiteSpace(_appSettings.LastVideoFolder) && Directory.Exists(_appSettings.LastVideoFolder))
@@ -86,7 +105,11 @@ public partial class MainWindow : Window
             SetIslandExpanded(false);
         };
 
-        Loaded += (_, _) => AnimatePageEntrance(HomeViewGrid, HomeViewTransform);
+        Loaded += (_, _) =>
+        {
+            InitializeVlcPlayer();
+            AnimatePageEntrance(HomeViewGrid, HomeViewTransform);
+        };
         Closed += (_, _) =>
         {
             _audioDeviceService.DevicesChanged -= AudioDeviceService_DevicesChanged;
@@ -101,6 +124,7 @@ public partial class MainWindow : Window
                 device.PropertyChanged -= ManagedDevice_PropertyChanged;
             }
 
+            DisposeVlcPlayer();
             _syncPulseService.Dispose();
             _audioSyncEngine.Dispose();
             _audioDeviceService.Dispose();
@@ -209,6 +233,17 @@ public partial class MainWindow : Window
 
     private void ShowActiveTabPage(string tabName)
     {
+        if (_isFullscreen)
+        {
+            SetFullscreen(false);
+        }
+
+        if (PlayerViewBorder.Visibility == Visibility.Visible && _mediaPlayer?.IsPlaying == true)
+        {
+            _mediaPlayer.Pause();
+        }
+
+        PlayerViewBorder.Visibility = Visibility.Collapsed;
         SettingsViewBorder.Visibility = Visibility.Collapsed;
 
         switch (tabName)
@@ -578,6 +613,31 @@ public partial class MainWindow : Window
         }
     }
 
+    private void InitializePlayerModeToggle()
+    {
+        _isLoadingSettingsUi = true;
+        try
+        {
+            BuiltInPlayerModeRadio.IsChecked = _appSettings.UseBuiltInPlayer;
+            ExternalPlayerModeRadio.IsChecked = !_appSettings.UseBuiltInPlayer;
+        }
+        finally
+        {
+            _isLoadingSettingsUi = false;
+        }
+    }
+
+    private void PlayerModeRadio_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_isLoadingSettingsUi || _appSettings is null || _settingsService is null || sender is not RadioButton { Tag: string modeTag })
+        {
+            return;
+        }
+
+        _appSettings.UseBuiltInPlayer = modeTag == "BuiltIn";
+        _settingsService.Save(_appSettings);
+    }
+
     private async void WatchVideoButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: VideoFileItem video })
@@ -587,11 +647,18 @@ public partial class MainWindow : Window
 
         try
         {
-            _mediaLibraryService.LaunchVideo(video.FullPath);
-
-            if (!_audioSyncEngine.IsStreaming)
+            if (_appSettings.UseBuiltInPlayer)
             {
-                await StartSharingAsync(silentIfSingleDefault: true);
+                await OpenVideoInBuiltInPlayerAsync(video);
+            }
+            else
+            {
+                _mediaLibraryService.LaunchVideo(video.FullPath);
+
+                if (!_audioSyncEngine.IsStreaming)
+                {
+                    await StartSharingAsync(silentIfSingleDefault: true);
+                }
             }
         }
         catch (Exception ex)
@@ -602,6 +669,425 @@ public partial class MainWindow : Window
                 "PlusOne",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
+        }
+    }
+
+    private void InitializeVlcPlayer()
+    {
+        if (_libVlc is not null)
+        {
+            return;
+        }
+
+        Core.Initialize();
+        _libVlc = new LibVLC("--no-video-title-show");
+        _mediaPlayer = new VlcMediaPlayer(_libVlc);
+
+        // Keep explicit delegate references so GC cannot collect them while unmanaged LibVLC calls them.
+        _vlcAudioPlayCb = OnVlcAudioPlay;
+        _vlcAudioPauseCb = OnVlcAudioPause;
+        _vlcAudioResumeCb = OnVlcAudioResume;
+        _vlcAudioFlushCb = OnVlcAudioFlush;
+        _vlcAudioDrainCb = OnVlcAudioDrain;
+
+        _mediaPlayer.SetAudioFormat("FL32", 48000, 2);
+        _mediaPlayer.SetAudioCallbacks(_vlcAudioPlayCb, _vlcAudioPauseCb, _vlcAudioResumeCb, _vlcAudioFlushCb, _vlcAudioDrainCb);
+
+        _mediaPlayer.TimeChanged += MediaPlayer_TimeChanged;
+        _mediaPlayer.LengthChanged += MediaPlayer_LengthChanged;
+        _mediaPlayer.Playing += (_, _) => Dispatcher.BeginInvoke(() => UpdatePlayerPlayPauseVisual(isPlaying: true));
+        _mediaPlayer.Paused += (_, _) => Dispatcher.BeginInvoke(() => UpdatePlayerPlayPauseVisual(isPlaying: false));
+        _mediaPlayer.Stopped += (_, _) => Dispatcher.BeginInvoke(() => UpdatePlayerPlayPauseVisual(isPlaying: false));
+        _mediaPlayer.EndReached += (_, _) => Dispatcher.BeginInvoke(async () =>
+        {
+            UpdatePlayerPlayPauseVisual(isPlaying: false);
+            PlayerSeekSlider.Value = 0;
+            PlayerCurrentTimeText.Text = "00:00";
+            if (_audioSyncEngine.IsDirectPcmMode)
+            {
+                await _audioSyncEngine.StopAsync();
+            }
+        });
+
+        PlayerVideoView.MediaPlayer = _mediaPlayer;
+    }
+
+    private void DisposeVlcPlayer()
+    {
+        if (_mediaPlayer is not null)
+        {
+            try
+            {
+                _mediaPlayer.Stop();
+            }
+            catch
+            {
+                // Ignore stop errors during window shutdown.
+            }
+
+            PlayerVideoView.MediaPlayer = null;
+            _mediaPlayer.Dispose();
+            _mediaPlayer = null;
+        }
+
+        _libVlc?.Dispose();
+        _libVlc = null;
+    }
+
+    private void OnVlcAudioPlay(IntPtr data, IntPtr samples, uint count, long pts)
+    {
+        if (count == 0 || samples == IntPtr.Zero)
+        {
+            return;
+        }
+
+        int byteCount = checked((int)count * 2 * sizeof(float));
+        lock (_vlcPcmLock)
+        {
+            if (_vlcAudioScratch.Length < byteCount)
+            {
+                _vlcAudioScratch = new byte[byteCount];
+            }
+
+            Marshal.Copy(samples, _vlcAudioScratch, 0, byteCount);
+            _audioSyncEngine.PushDirectPcmSamples(_vlcAudioScratch.AsSpan(0, byteCount));
+        }
+    }
+
+    private void OnVlcAudioPause(IntPtr data, long pts) => _audioSyncEngine.FlushBuffers();
+    private void OnVlcAudioResume(IntPtr data, long pts) { }
+    private void OnVlcAudioFlush(IntPtr data, long pts) => _audioSyncEngine.FlushBuffers();
+    private void OnVlcAudioDrain(IntPtr data) { }
+
+    private async Task OpenVideoInBuiltInPlayerAsync(VideoFileItem video)
+    {
+        InitializeVlcPlayer();
+        if (_libVlc is null || _mediaPlayer is null)
+        {
+            return;
+        }
+
+        List<AudioDeviceItem> targets = _pairedSlots
+            .Where(s => s is not null)
+            .Cast<AudioDeviceItem>()
+            .ToList();
+
+        if (targets.Count == 0)
+        {
+            targets = _managedDevices.ToList();
+        }
+
+        if (targets.Count == 0 && _audioDeviceService.GetDefaultOutputDevice() is { } fallbackDefault)
+        {
+            targets.Add(fallbackDefault);
+        }
+
+        if (_syncPulseService.IsPlaying)
+        {
+            _syncPulseService.Stop();
+        }
+
+        await _audioSyncEngine.StartDirectPcmAsync(targets, 48000, 2);
+
+        PlayerVideoTitleText.Text = video.FileName;
+        PlayerAudioBadgeText.Text = $"Direct Sync • {targets.Count} device(s)";
+        PlayerSeekSlider.Value = 0;
+        PlayerCurrentTimeText.Text = "00:00";
+        PlayerTotalTimeText.Text = "00:00";
+
+        HomeViewGrid.Visibility = Visibility.Collapsed;
+        DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
+        ContactUsViewBorder.Visibility = Visibility.Collapsed;
+        SettingsViewBorder.Visibility = Visibility.Collapsed;
+
+        if (PlayerViewBorder.Visibility != Visibility.Visible)
+        {
+            PlayerViewBorder.Visibility = Visibility.Visible;
+            AnimatePageEntrance(PlayerViewBorder, PlayerViewTransform);
+        }
+
+        using var media = new Media(_libVlc, new Uri(video.FullPath));
+        _mediaPlayer.Play(media);
+        UpdatePlayerPlayPauseVisual(isPlaying: true);
+    }
+
+    private void MediaPlayer_LengthChanged(object? sender, MediaPlayerLengthChangedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            PlayerTotalTimeText.Text = FormatMediaTime(e.Length);
+        });
+    }
+
+    private void MediaPlayer_TimeChanged(object? sender, MediaPlayerTimeChangedEventArgs e)
+    {
+        if (_isSeekingSlider || _mediaPlayer is null)
+        {
+            return;
+        }
+
+        long length = _mediaPlayer.Length;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_isSeekingSlider)
+            {
+                return;
+            }
+
+            PlayerCurrentTimeText.Text = FormatMediaTime(e.Time);
+            if (length > 0)
+            {
+                PlayerSeekSlider.Value = Math.Clamp(e.Time * 1000.0 / length, 0, 1000);
+            }
+        });
+    }
+
+    private static string FormatMediaTime(long milliseconds)
+    {
+        if (milliseconds <= 0)
+        {
+            return "00:00";
+        }
+
+        var ts = TimeSpan.FromMilliseconds(milliseconds);
+        return ts.TotalHours >= 1
+            ? ts.ToString(@"h\:mm\:ss")
+            : ts.ToString(@"mm\:ss");
+    }
+
+    private void UpdatePlayerPlayPauseVisual(bool isPlaying)
+    {
+        PlayerPlayPauseLabel.Text = isPlaying ? "Pause" : "Play";
+        PlayerPlayPauseIcon.Data = Geometry.Parse(
+            isPlaying ? "M6,5 H10 V19 H6 Z M14,5 H18 V19 H14 Z" : "M8,5 V19 L19,12 Z");
+    }
+
+    private async void BackToLibraryButton_Click(object sender, RoutedEventArgs e)
+    {
+        await ExitPlayerToHomeAsync();
+    }
+
+    private async Task ExitPlayerToHomeAsync()
+    {
+        if (_isFullscreen)
+        {
+            SetFullscreen(false);
+        }
+
+        _mediaPlayer?.Stop();
+        if (_audioSyncEngine.IsDirectPcmMode)
+        {
+            await _audioSyncEngine.StopAsync();
+        }
+
+        HomeNavButton.IsChecked = true;
+        ShowActiveTabPage("Home");
+    }
+
+    private void PlayerPlayPause_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mediaPlayer is null)
+        {
+            return;
+        }
+
+        if (_mediaPlayer.IsPlaying)
+        {
+            _mediaPlayer.Pause();
+        }
+        else
+        {
+            _mediaPlayer.Play();
+        }
+    }
+
+    private async void PlayerStop_Click(object sender, RoutedEventArgs e)
+    {
+        _mediaPlayer?.Stop();
+        PlayerSeekSlider.Value = 0;
+        PlayerCurrentTimeText.Text = "00:00";
+
+        if (_audioSyncEngine.IsDirectPcmMode)
+        {
+            await _audioSyncEngine.StopAsync();
+        }
+    }
+
+    private void PlayerSkipBack_Click(object sender, RoutedEventArgs e) => SeekRelativeMs(-10_000);
+    private void PlayerSkipForward_Click(object sender, RoutedEventArgs e) => SeekRelativeMs(10_000);
+
+    private void SeekRelativeMs(long deltaMs)
+    {
+        if (_mediaPlayer is null || _mediaPlayer.Length <= 0)
+        {
+            return;
+        }
+
+        long target = Math.Clamp(_mediaPlayer.Time + deltaMs, 0, _mediaPlayer.Length);
+        _mediaPlayer.Time = target;
+        PlayerCurrentTimeText.Text = FormatMediaTime(target);
+        PlayerSeekSlider.Value = target * 1000.0 / _mediaPlayer.Length;
+    }
+
+    private void PlayerSeekSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _isSeekingSlider = true;
+    }
+
+    private void PlayerSeekSlider_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_mediaPlayer is not null && _mediaPlayer.Length > 0)
+        {
+            long targetTime = (long)(PlayerSeekSlider.Value / 1000.0 * _mediaPlayer.Length);
+            _mediaPlayer.Time = Math.Clamp(targetTime, 0, _mediaPlayer.Length);
+            PlayerCurrentTimeText.Text = FormatMediaTime(_mediaPlayer.Time);
+        }
+        _isSeekingSlider = false;
+    }
+
+    private void AudioTrackButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mediaPlayer is null)
+        {
+            return;
+        }
+
+        var menu = new ContextMenu();
+        TrackDescription[] tracks = _mediaPlayer.AudioTrackDescription ?? Array.Empty<TrackDescription>();
+        int currentTrack = _mediaPlayer.AudioTrack;
+
+        foreach (TrackDescription track in tracks)
+        {
+            var item = new MenuItem
+            {
+                Header = string.IsNullOrWhiteSpace(track.Name) ? $"Track {track.Id}" : track.Name,
+                IsChecked = track.Id == currentTrack
+            };
+            int trackId = track.Id;
+            item.Click += (_, _) => _mediaPlayer.SetAudioTrack(trackId);
+            menu.Items.Add(item);
+        }
+
+        if (menu.Items.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "No alternate audio tracks", IsEnabled = false });
+        }
+
+        menu.PlacementTarget = AudioTrackButton;
+        menu.Placement = PlacementMode.Top;
+        menu.IsOpen = true;
+    }
+
+    private void SubtitleTrackButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mediaPlayer is null)
+        {
+            return;
+        }
+
+        var menu = new ContextMenu();
+        TrackDescription[] tracks = _mediaPlayer.SpuDescription ?? Array.Empty<TrackDescription>();
+        int currentSpu = _mediaPlayer.Spu;
+
+        foreach (TrackDescription track in tracks)
+        {
+            var item = new MenuItem
+            {
+                Header = string.IsNullOrWhiteSpace(track.Name) ? $"Subtitle {track.Id}" : track.Name,
+                IsChecked = track.Id == currentSpu
+            };
+            int spuId = track.Id;
+            item.Click += (_, _) => _mediaPlayer.SetSpu(spuId);
+            menu.Items.Add(item);
+        }
+
+        if (menu.Items.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "No subtitle tracks available", IsEnabled = false });
+        }
+
+        menu.PlacementTarget = SubtitleTrackButton;
+        menu.Placement = PlacementMode.Top;
+        menu.IsOpen = true;
+    }
+
+    private void QuickSyncHudButton_Click(object sender, RoutedEventArgs e)
+    {
+        QuickSyncDrawer.Visibility = QuickSyncDrawer.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    private void FullscreenButton_Click(object sender, RoutedEventArgs e) => SetFullscreen(!_isFullscreen);
+    private void PlayerVideoView_MouseDoubleClick(object sender, MouseButtonEventArgs e) => SetFullscreen(!_isFullscreen);
+
+    private void SetFullscreen(bool fullscreen)
+    {
+        if (_isFullscreen == fullscreen)
+        {
+            return;
+        }
+
+        _isFullscreen = fullscreen;
+
+        if (fullscreen)
+        {
+            _preFullscreenWindowState = WindowState;
+            TopNavGrid.Visibility = Visibility.Collapsed;
+            RootLayoutGrid.Margin = new Thickness(0);
+            Grid.SetRow(PlayerViewBorder, 0);
+            Grid.SetRowSpan(PlayerViewBorder, 2);
+            PlayerViewBorder.Margin = new Thickness(0);
+            PlayerViewBorder.CornerRadius = new CornerRadius(0);
+            PlayerViewBorder.BorderThickness = new Thickness(0);
+            WindowStyle = WindowStyle.None;
+            WindowState = WindowState.Maximized;
+            FullscreenButtonText.Text = "Exit Fullscreen (Esc)";
+        }
+        else
+        {
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            WindowState = _preFullscreenWindowState;
+            TopNavGrid.Visibility = Visibility.Visible;
+            RootLayoutGrid.Margin = new Thickness(36, 20, 36, 24);
+            Grid.SetRow(PlayerViewBorder, 1);
+            Grid.SetRowSpan(PlayerViewBorder, 1);
+            PlayerViewBorder.Margin = new Thickness(0, 18, 0, 0);
+            PlayerViewBorder.CornerRadius = new CornerRadius(22);
+            PlayerViewBorder.BorderThickness = new Thickness(1);
+            FullscreenButtonText.Text = "Fullscreen (F)";
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (PlayerViewBorder.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Space:
+                PlayerPlayPause_Click(sender, e);
+                e.Handled = true;
+                break;
+            case Key.Left:
+                SeekRelativeMs(-10_000);
+                e.Handled = true;
+                break;
+            case Key.Right:
+                SeekRelativeMs(10_000);
+                e.Handled = true;
+                break;
+            case Key.F:
+                SetFullscreen(!_isFullscreen);
+                e.Handled = true;
+                break;
+            case Key.Escape when _isFullscreen:
+                SetFullscreen(false);
+                e.Handled = true;
+                break;
         }
     }
 
@@ -873,10 +1359,20 @@ public partial class MainWindow : Window
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isFullscreen)
+        {
+            SetFullscreen(false);
+        }
+
         if (SettingsViewBorder.Visibility == Visibility.Visible)
         {
             CloseSettingsButton_Click(sender, e);
             return;
+        }
+
+        if (PlayerViewBorder.Visibility == Visibility.Visible && _mediaPlayer?.IsPlaying == true)
+        {
+            _mediaPlayer.Pause();
         }
 
         PopulateSettingsUi();
@@ -884,6 +1380,7 @@ public partial class MainWindow : Window
         HomeViewGrid.Visibility = Visibility.Collapsed;
         DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
         ContactUsViewBorder.Visibility = Visibility.Collapsed;
+        PlayerViewBorder.Visibility = Visibility.Collapsed;
         SettingsViewBorder.Visibility = Visibility.Visible;
         AnimatePageEntrance(SettingsViewBorder, SettingsTransform);
     }
@@ -943,7 +1440,40 @@ public partial class MainWindow : Window
                 BufferLatencyComboBox.SelectedIndex = 1;
             }
 
+            string modeTag = _appSettings.UseBuiltInPlayer ? "BuiltIn" : "External";
+            foreach (ComboBoxItem item in PlaybackModeComboBox.Items)
+            {
+                if (item.Tag is string tag && tag == modeTag)
+                {
+                    PlaybackModeComboBox.SelectedItem = item;
+                    break;
+                }
+            }
+
             UpdateSavedProfilesSummary();
+        }
+        finally
+        {
+            _isLoadingSettingsUi = false;
+        }
+    }
+
+    private void PlaybackModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingSettingsUi || PlaybackModeComboBox.SelectedItem is not ComboBoxItem item)
+        {
+            return;
+        }
+
+        bool useBuiltIn = (item.Tag as string) != "External";
+        _appSettings.UseBuiltInPlayer = useBuiltIn;
+        _settingsService.Save(_appSettings);
+
+        _isLoadingSettingsUi = true;
+        try
+        {
+            BuiltInPlayerModeRadio.IsChecked = useBuiltIn;
+            ExternalPlayerModeRadio.IsChecked = !useBuiltIn;
         }
         finally
         {
