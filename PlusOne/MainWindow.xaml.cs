@@ -1,8 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -11,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using PlusOne.Models;
 
 namespace PlusOne;
 
@@ -20,13 +19,14 @@ namespace PlusOne;
 public partial class MainWindow : Window
 {
     private const double IslandCollapsedWidth = 244;
-    private const double IslandExpandedWidth = 456;
+    private const double IslandExpandedWidth = 412;
     private const double IslandCollapsedHeight = 40;
-    private const double IslandExpandedHeight = 50;
+    private const double IslandExpandedHeight = 48;
 
     private readonly TextBlock[] _deviceNameLabels;
     private readonly ObservableCollection<AudioDeviceItem> _managedDevices = [];
     private readonly DispatcherTimer _islandCollapseTimer;
+    private UniformGrid? _deviceCardsUniformGrid;
     private bool _isIslandExpanded;
 
     public MainWindow()
@@ -47,6 +47,8 @@ public partial class MainWindow : Window
             _islandCollapseTimer.Stop();
             SetIslandExpanded(false);
         };
+
+        Loaded += (_, _) => AnimatePageEntrance(HomeViewGrid, HomeViewTransform);
     }
 
     private void ApplyScreenSizing()
@@ -147,12 +149,62 @@ public partial class MainWindow : Window
         }
 
         bool showDeviceManager = tabName == "Device Manager";
-        HomeViewGrid.Visibility = showDeviceManager ? Visibility.Collapsed : Visibility.Visible;
-        DeviceManagerViewBorder.Visibility = showDeviceManager ? Visibility.Visible : Visibility.Collapsed;
+        if (showDeviceManager)
+        {
+            bool wasCollapsed = DeviceManagerViewBorder.Visibility != Visibility.Visible;
+            HomeViewGrid.Visibility = Visibility.Collapsed;
+            DeviceManagerViewBorder.Visibility = Visibility.Visible;
+            if (wasCollapsed)
+            {
+                AnimatePageEntrance(DeviceManagerViewBorder, DeviceManagerTransform);
+            }
+        }
+        else
+        {
+            bool wasCollapsed = HomeViewGrid.Visibility != Visibility.Visible;
+            DeviceManagerViewBorder.Visibility = Visibility.Collapsed;
+            HomeViewGrid.Visibility = Visibility.Visible;
+            if (wasCollapsed)
+            {
+                AnimatePageEntrance(HomeViewGrid, HomeViewTransform);
+            }
+        }
+    }
+
+    private static void AnimatePageEntrance(UIElement page, TranslateTransform transform)
+    {
+        var duration = TimeSpan.FromMilliseconds(220);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        page.BeginAnimation(OpacityProperty, null);
+        page.Opacity = 0;
+
+        transform.BeginAnimation(TranslateTransform.YProperty, null);
+        transform.Y = 6;
+
+        page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration)
+        {
+            EasingFunction = ease
+        });
+        transform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, duration)
+        {
+            EasingFunction = ease
+        });
+    }
+
+    private void DeviceCardsUniformGrid_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is UniformGrid grid)
+        {
+            _deviceCardsUniformGrid = grid;
+            UpdateDeviceCardsColumns(DeviceManagerViewBorder.ActualWidth);
+        }
     }
 
     private void DeviceManagerViewBorder_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        UpdateDeviceCardsColumns(e.NewSize.Width);
+
         if (DeviceManagerWaveLayer is null)
         {
             return;
@@ -161,6 +213,26 @@ public partial class MainWindow : Window
         double width = Math.Max(0, e.NewSize.Width - 2);
         double height = Math.Max(0, e.NewSize.Height - 2);
         DeviceManagerWaveLayer.Clip = new RectangleGeometry(new Rect(0, 0, width, height), 21, 21);
+    }
+
+    private void UpdateDeviceCardsColumns(double containerWidth)
+    {
+        if (_deviceCardsUniformGrid is null || containerWidth <= 0)
+        {
+            return;
+        }
+
+        int columns = containerWidth switch
+        {
+            < 720 => 1,
+            < 1120 => 2,
+            _ => 3
+        };
+
+        if (_deviceCardsUniformGrid.Columns != columns)
+        {
+            _deviceCardsUniformGrid.Columns = columns;
+        }
     }
 
     private void UpdateIslandStatus()
@@ -296,81 +368,4 @@ public partial class MainWindow : Window
             MessageBoxButton.OK,
             MessageBoxImage.Information);
     }
-}
-
-public sealed class AudioDeviceItem : INotifyPropertyChanged
-{
-    private double _volume;
-    private bool _isMuted;
-    private int _syncOffsetMs;
-
-    public AudioDeviceItem(string name, string connectionType, double volume)
-    {
-        Name = name;
-        ConnectionType = connectionType;
-        _volume = volume;
-    }
-
-    public string Name { get; }
-    public string ConnectionType { get; }
-
-    public double EffectiveVolume
-    {
-        get => _isMuted ? 0 : _volume;
-        set
-        {
-            _volume = Math.Clamp(value, 0, 100);
-            if (_volume > 0 && _isMuted)
-            {
-                _isMuted = false;
-                OnPropertyChanged(nameof(IsMuted));
-                OnPropertyChanged(nameof(MuteButtonBackground));
-                OnPropertyChanged(nameof(MuteIconBrush));
-            }
-            OnPropertyChanged();
-        }
-    }
-
-    public bool IsMuted
-    {
-        get => _isMuted;
-        set
-        {
-            if (_isMuted == value)
-            {
-                return;
-            }
-            _isMuted = value;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(EffectiveVolume));
-            OnPropertyChanged(nameof(MuteButtonBackground));
-            OnPropertyChanged(nameof(MuteIconBrush));
-        }
-    }
-
-    public Brush MuteButtonBackground => (Brush)Application.Current.FindResource(
-        _isMuted ? "PrimaryDarkBrush" : "InsetSurfaceBrush");
-
-    public Brush MuteIconBrush => (Brush)Application.Current.FindResource(
-        _isMuted ? "TextOnDarkBrush" : "PrimaryDarkBrush");
-
-    public int SyncOffsetMs
-    {
-        get => _syncOffsetMs;
-        set
-        {
-            _syncOffsetMs = Math.Clamp(value, -500, 500);
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(SyncLabel));
-        }
-    }
-
-    public string SyncLabel => _syncOffsetMs == 0
-        ? "Sync Control"
-        : $"Sync Control ({(_syncOffsetMs > 0 ? "+" : "")}{_syncOffsetMs} ms)";
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
