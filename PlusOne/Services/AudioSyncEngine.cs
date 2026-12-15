@@ -19,7 +19,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
     private readonly Dictionary<string, DeviceAudioSink> _sinks = new(StringComparer.OrdinalIgnoreCase);
 
     private MMDeviceEnumerator? _enumerator;
-    private WasapiLoopbackCapture? _capture;
+    private WasapiRecorder? _capture;
     private MMDevice? _captureMmDevice;
     private WaveFormat? _captureFormat;
     private bool _isStreaming;
@@ -59,7 +59,12 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
             }
 
             CaptureDeviceId = _captureMmDevice.ID;
-            _capture = new WasapiLoopbackCapture(_captureMmDevice);
+            _capture = new WasapiRecorderBuilder()
+                .WithDevice(_captureMmDevice)
+                .WithLoopbackCapture()
+                .WithSharedMode()
+                .WithMmcssThreadPriority("Pro Audio")
+                .Build();
             _captureFormat = _capture.WaveFormat;
 
             foreach (AudioDeviceItem device in targets)
@@ -234,9 +239,9 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
         }
     }
 
-    private void OnCaptureDataAvailable(object? sender, WaveInEventArgs e)
+    private void OnCaptureDataAvailable(ReadOnlySpan<byte> buffer, AudioClientBufferFlags flags, long devicePosition, long qpcPosition)
     {
-        if (e.BytesRecorded <= 0)
+        if (buffer.IsEmpty)
         {
             return;
         }
@@ -253,7 +258,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
 
         foreach (DeviceAudioSink sink in activeSinks)
         {
-            sink.PushSamples(e.Buffer, e.BytesRecorded);
+            sink.PushSamples(buffer);
         }
     }
 
@@ -358,7 +363,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
         private readonly BufferedWaveProvider _buffer;
         private readonly DelaySampleProvider _delayProvider;
         private readonly VolumeSampleProvider _volumeProvider;
-        private readonly WasapiOut _output;
+        private readonly WasapiPlayer _output;
         private bool _disposed;
 
         public int RequestedSyncOffsetMs { get; set; }
@@ -375,16 +380,16 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
             _mmDevice = mmDevice;
             RequestedSyncOffsetMs = model.SyncOffsetMs;
 
-            _buffer = new BufferedWaveProvider(captureFormat)
+            _buffer = new BufferedWaveProvider(captureFormat, TimeSpan.FromMilliseconds(1500))
             {
                 DiscardOnBufferOverflow = true,
-                ReadFully = true,
-                BufferDuration = TimeSpan.FromMilliseconds(1500)
+                ReadFully = true
             };
 
             ISampleProvider pipeline = _buffer.ToSampleProvider();
 
-            WaveFormat mixFormat = mmDevice.AudioClient.MixFormat;
+            using AudioClient audioClient = mmDevice.CreateAudioClient();
+            WaveFormat mixFormat = audioClient.MixFormat;
             int targetChannels = Math.Max(1, mixFormat.Channels);
             int targetSampleRate = Math.Max(8000, mixFormat.SampleRate);
 
@@ -401,8 +406,14 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
                 Volume = (float)(Math.Clamp(model.EffectiveVolume, 0, 100) / 100.0)
             };
 
-            _output = new WasapiOut(mmDevice, AudioClientShareMode.Shared, useEventSync: true, latency: Math.Clamp(latencyMs, 20, 250));
-            _output.Init(_volumeProvider);
+            _output = new WasapiPlayerBuilder()
+                .WithDevice(mmDevice)
+                .WithSharedMode()
+                .WithEventSync()
+                .WithLatency(Math.Clamp(latencyMs, 20, 250))
+                .WithMmcssThreadPriority("Pro Audio")
+                .Build();
+            _output.Init(_volumeProvider.ToWaveProvider());
         }
 
         public void Start()
@@ -411,11 +422,11 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
             _model.IsPlaying = true;
         }
 
-        public void PushSamples(byte[] buffer, int bytesCount)
+        public void PushSamples(ReadOnlySpan<byte> buffer)
         {
             if (!_disposed)
             {
-                _buffer.AddSamples(buffer, 0, bytesCount);
+                _buffer.AddSamples(buffer);
             }
         }
 

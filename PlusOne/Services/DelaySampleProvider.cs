@@ -55,7 +55,11 @@ public sealed class DelaySampleProvider : ISampleProvider
     }
 
     public int Read(float[] buffer, int offset, int count)
+        => Read(buffer.AsSpan(offset, count));
+
+    public int Read(Span<float> buffer)
     {
+        int count = buffer.Length;
         if (count <= 0)
         {
             return 0;
@@ -66,7 +70,7 @@ public sealed class DelaySampleProvider : ISampleProvider
             _scratch = new float[count];
         }
 
-        int sourceRead = _source.Read(_scratch, 0, count);
+        int sourceRead = _source.Read(_scratch.AsSpan(0, count));
 
         lock (_lock)
         {
@@ -89,7 +93,7 @@ public sealed class DelaySampleProvider : ISampleProvider
                 int frameRemaining = Math.Min(channels, count - outIndex);
                 for (int c = 0; c < frameRemaining; c++)
                 {
-                    buffer[offset + outIndex++] = 0f;
+                    buffer[outIndex++] = 0f;
                 }
             }
 
@@ -109,7 +113,7 @@ public sealed class DelaySampleProvider : ISampleProvider
             // Read delayed samples out to the playback buffer.
             while (outIndex < count && _bufferedSamples > 0)
             {
-                buffer[offset + outIndex++] = _ringBuffer[_readIndex];
+                buffer[outIndex++] = _ringBuffer[_readIndex];
                 _readIndex = (_readIndex + 1) % len;
                 _bufferedSamples--;
             }
@@ -117,7 +121,7 @@ public sealed class DelaySampleProvider : ISampleProvider
             // Zero-fill any remaining tail.
             while (outIndex < count)
             {
-                buffer[offset + outIndex++] = 0f;
+                buffer[outIndex++] = 0f;
             }
         }
 
