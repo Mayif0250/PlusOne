@@ -1192,6 +1192,7 @@
                                                                         Width="28"
                                                                         Height="28"
                                                                         Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                                        ToolTip="Earlier -10 ms (Shift+Click: -50 ms)"
                                                                         Tag="{Binding}"
                                                                         Click="DecreaseSync_Click">
                                                                     <Viewbox Width="10" Height="10">
@@ -1206,15 +1207,20 @@
                                                                 </Button>
                                                                 <TextBlock Grid.Column="1"
                                                                            Text="{Binding SyncLabel}"
-                                                                           FontSize="11.5"
+                                                                           FontSize="11"
                                                                            FontWeight="Medium"
                                                                            Foreground="{StaticResource TextPrimaryBrush}"
+                                                                           Cursor="Hand"
+                                                                           ToolTip="Click to reset sync to 0 ms"
+                                                                           Tag="{Binding}"
+                                                                           MouseLeftButtonDown="ResetSync_Click"
                                                                            HorizontalAlignment="Center"
                                                                            VerticalAlignment="Center"/>
                                                                 <Button Grid.Column="2"
                                                                         Width="28"
                                                                         Height="28"
                                                                         Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                                        ToolTip="Later +10 ms (Shift+Click: +50 ms)"
                                                                         Tag="{Binding}"
                                                                         Click="IncreaseSync_Click">
                                                                     <Viewbox Width="10" Height="10">
@@ -1601,11 +1607,11 @@
 
                         <!-- Title & Subtitle -->
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Connect Bluetooth Devices"
+                            <TextBlock Text="Connected Audio Devices"
                                        FontSize="19"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource TextPrimaryBrush}"/>
-                            <TextBlock Text="Connect your Bluetooth devices to watch together"
+                            <TextBlock Text="All active devices below share synchronized audio together"
                                        FontSize="12.5"
                                        Foreground="{StaticResource TextSecondaryBrush}"
                                        Margin="0,3,0,0"/>
@@ -1623,7 +1629,9 @@
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="MoreOptionsMenu">
                                     <MenuItem Header="Scan for Bluetooth Devices" Click="ScanDevicesMenuItem_Click"/>
-                                    <MenuItem Header="Clear Connected Devices" Click="ClearDevicesMenuItem_Click"/>
+                                    <MenuItem Header="Restore All Connected Devices" Click="RestoreAllDevicesMenuItem_Click"/>
+                                    <Separator/>
+                                    <MenuItem Header="Remove All Devices" Click="ClearDevicesMenuItem_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
@@ -1663,160 +1671,145 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- Connected Devices Label -->
-                <TextBlock Text="Connected Devices"
-                           FontSize="14"
-                           FontWeight="SemiBold"
-                           Foreground="{StaticResource TextPrimaryBrush}"
-                           Margin="0,20,0,12"/>
-
-                <!-- 4 Device Slot Cards -->
-                <Grid>
+                <!-- Dynamic Connected Devices Header -->
+                <Grid Margin="0,18,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="14"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="14"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="14"/>
-                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <Button Grid.Column="0"
-                            Tag="0"
-                            Style="{StaticResource DeviceSlotButtonStyle}"
-                            Click="DeviceSlotButton_Click">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock x:Name="DeviceName0"
-                                       Text="Name"
-                                       FontSize="13"
-                                       Foreground="{StaticResource TextSlotMutedBrush}"
-                                       TextAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"
-                                       MaxWidth="160"
-                                       HorizontalAlignment="Center"/>
-                            <Border Width="26"
-                                    Height="26"
-                                    CornerRadius="13"
-                                    Margin="0,8,0,0"
-                                    Background="{StaticResource CardBackgroundBrush}"
-                                    BorderBrush="{StaticResource CardBorderBrush}"
-                                    BorderThickness="1"
-                                    HorizontalAlignment="Center">
-                                <Viewbox Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Canvas Width="24" Height="24">
-                                        <Path Data="M12,5 V19 M5,12 H19"
-                                              Stroke="{StaticResource PrimaryDarkBrush}"
-                                              StrokeThickness="2.2"
-                                              StrokeStartLineCap="Round"
-                                              StrokeEndLineCap="Round"/>
-                                    </Canvas>
-                                </Viewbox>
-                            </Border>
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Active Output Devices"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center"/>
+                        <Border Margin="10,0,0,0"
+                                CornerRadius="10"
+                                Padding="10,3"
+                                Background="{StaticResource InsetSurfaceBrush}"
+                                BorderBrush="{StaticResource InsetBorderBrush}"
+                                BorderThickness="1"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="HomeConnectedCountText"
+                                       Text="0 active"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"
+                                       Foreground="{StaticResource TextSecondaryBrush}"/>
+                        </Border>
+                    </StackPanel>
 
-                    <Button Grid.Column="2"
-                            Tag="1"
-                            Style="{StaticResource DeviceSlotButtonStyle}"
-                            Click="DeviceSlotButton_Click">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock x:Name="DeviceName1"
-                                       Text="Name"
-                                       FontSize="13"
-                                       Foreground="{StaticResource TextSlotMutedBrush}"
-                                       TextAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"
-                                       MaxWidth="160"
-                                       HorizontalAlignment="Center"/>
-                            <Border Width="26"
-                                    Height="26"
-                                    CornerRadius="13"
-                                    Margin="0,8,0,0"
-                                    Background="{StaticResource CardBackgroundBrush}"
-                                    BorderBrush="{StaticResource CardBorderBrush}"
-                                    BorderThickness="1"
-                                    HorizontalAlignment="Center">
-                                <Viewbox Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Canvas Width="24" Height="24">
-                                        <Path Data="M12,5 V19 M5,12 H19"
-                                              Stroke="{StaticResource PrimaryDarkBrush}"
-                                              StrokeThickness="2.2"
-                                              StrokeStartLineCap="Round"
-                                              StrokeEndLineCap="Round"/>
-                                    </Canvas>
-                                </Viewbox>
-                            </Border>
+                    <Button x:Name="AddHomeDeviceButton"
+                            Grid.Column="1"
+                            Height="30"
+                            Padding="12,0"
+                            Style="{StaticResource OutlinePillButtonStyle}"
+                            ToolTip="Re-add a removed output device or rescan"
+                            Click="AddHomeDeviceButton_Click">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Viewbox Width="11" Height="11" Margin="0,0,6,0" VerticalAlignment="Center">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="M12,5 V19 M5,12 H19"
+                                          Stroke="{StaticResource PrimaryDarkBrush}"
+                                          StrokeThickness="2.2"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="Add Device" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
+                </Grid>
 
-                    <Button Grid.Column="4"
-                            Tag="2"
-                            Style="{StaticResource DeviceSlotButtonStyle}"
-                            Click="DeviceSlotButton_Click">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock x:Name="DeviceName2"
-                                       Text="Name"
-                                       FontSize="13"
-                                       Foreground="{StaticResource TextSlotMutedBrush}"
-                                       TextAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"
-                                       MaxWidth="160"
-                                       HorizontalAlignment="Center"/>
-                            <Border Width="26"
-                                    Height="26"
-                                    CornerRadius="13"
-                                    Margin="0,8,0,0"
-                                    Background="{StaticResource CardBackgroundBrush}"
-                                    BorderBrush="{StaticResource CardBorderBrush}"
-                                    BorderThickness="1"
-                                    HorizontalAlignment="Center">
-                                <Viewbox Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Canvas Width="24" Height="24">
-                                        <Path Data="M12,5 V19 M5,12 H19"
-                                              Stroke="{StaticResource PrimaryDarkBrush}"
-                                              StrokeThickness="2.2"
-                                              StrokeStartLineCap="Round"
-                                              StrokeEndLineCap="Round"/>
-                                    </Canvas>
-                                </Viewbox>
-                            </Border>
-                        </StackPanel>
-                    </Button>
+                <!-- Dynamic Scrollable Connected Devices Grid (Supports Any Number of Connected Outputs) -->
+                <Grid>
+                    <ScrollViewer MaxHeight="116"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="HomeDevicesItemsControl">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="216"
+                                            Height="70"
+                                            Margin="0,0,12,10"
+                                            CornerRadius="14"
+                                            Padding="14,10"
+                                            BorderThickness="1">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{StaticResource InsetSurfaceBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{StaticResource InsetBorderBrush}"/>
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="#FAF8F5"/>
+                                                        <Setter Property="BorderBrush" Value="{StaticResource CardHoverBorderBrush}"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
 
-                    <Button Grid.Column="6"
-                            Tag="3"
-                            Style="{StaticResource DeviceSlotButtonStyle}"
-                            Click="DeviceSlotButton_Click">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock x:Name="DeviceName3"
-                                       Text="Name"
-                                       FontSize="13"
-                                       Foreground="{StaticResource TextSlotMutedBrush}"
-                                       TextAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"
-                                       MaxWidth="160"
-                                       HorizontalAlignment="Center"/>
-                            <Border Width="26"
-                                    Height="26"
-                                    CornerRadius="13"
-                                    Margin="0,8,0,0"
-                                    Background="{StaticResource CardBackgroundBrush}"
-                                    BorderBrush="{StaticResource CardBorderBrush}"
-                                    BorderThickness="1"
-                                    HorizontalAlignment="Center">
-                                <Viewbox Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Canvas Width="24" Height="24">
-                                        <Path Data="M12,5 V19 M5,12 H19"
-                                              Stroke="{StaticResource PrimaryDarkBrush}"
-                                              StrokeThickness="2.2"
-                                              StrokeStartLineCap="Round"
-                                              StrokeEndLineCap="Round"/>
-                                    </Canvas>
-                                </Viewbox>
-                            </Border>
-                        </StackPanel>
-                    </Button>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding Name}"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding ConnectionSummary}"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Margin="0,3,0,0"/>
+                                            </StackPanel>
+
+                                            <Button Grid.Column="1"
+                                                    Width="26"
+                                                    Height="26"
+                                                    VerticalAlignment="Center"
+                                                    Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                    ToolTip="Remove device from sharing"
+                                                    Tag="{Binding}"
+                                                    Click="RemoveDeviceCard_Click">
+                                                <Viewbox Width="10" Height="10">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M6,6 L18,18 M18,6 L6,18"
+                                                              Stroke="{StaticResource PrimaryDarkBrush}"
+                                                              StrokeThickness="2.2"
+                                                              StrokeStartLineCap="Round"
+                                                              StrokeEndLineCap="Round"/>
+                                                    </Canvas>
+                                                </Viewbox>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <Border x:Name="HomeNoDevicesPrompt"
+                            MinHeight="70"
+                            CornerRadius="14"
+                            Background="{StaticResource InsetSurfaceBrush}"
+                            BorderBrush="{StaticResource InsetBorderBrush}"
+                            BorderThickness="1"
+                            Padding="16,14"
+                            Visibility="Collapsed">
+                        <TextBlock Text="No devices active for sharing — click Add Device above or Restore All in More Options."
+                                   FontSize="12.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Border>
                 </Grid>
             </StackPanel>
         </Border>
@@ -2116,7 +2109,7 @@
                                                 </Grid>
                                             </Border>
 
-                                            <!-- Sync Control Bar -->
+                                            <!-- Sync Control Bar (-50 / -10 / Reset / +10 / +50) -->
                                             <Border Margin="0,14,0,0"
                                                     Height="44"
                                                     Background="{StaticResource InsetSurfaceBrush}"
@@ -2127,62 +2120,68 @@
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
                                                         <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
 
                                                     <Button Grid.Column="0"
+                                                            Width="36"
+                                                            Height="34"
+                                                            Margin="0,0,4,0"
                                                             Style="{StaticResource SmallCircleIconButtonStyle}"
-                                                            ToolTip="Decrease sync delay"
+                                                            ToolTip="Earlier by 50 ms (helps slow Bluetooth catch up)"
                                                             Tag="{Binding}"
-                                                            Click="DecreaseSync_Click">
-                                                        <Viewbox Width="12" Height="12">
-                                                            <Canvas Width="24" Height="24">
-                                                                <Path Data="M5,12 H19"
-                                                                      Stroke="{StaticResource PrimaryDarkBrush}"
-                                                                      StrokeThickness="2.2"
-                                                                      StrokeStartLineCap="Round"
-                                                                      StrokeEndLineCap="Round"/>
-                                                            </Canvas>
-                                                        </Viewbox>
+                                                            Click="DecreaseSyncCoarse_Click">
+                                                        <TextBlock Text="-50" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}"/>
                                                     </Button>
 
-                                                    <StackPanel Grid.Column="1"
+                                                    <Button Grid.Column="1"
+                                                            Width="34"
+                                                            Height="34"
+                                                            Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                            ToolTip="Earlier by 10 ms"
+                                                            Tag="{Binding}"
+                                                            Click="DecreaseSync_Click">
+                                                        <TextBlock Text="-10" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}"/>
+                                                    </Button>
+
+                                                    <StackPanel Grid.Column="2"
                                                                 Orientation="Horizontal"
                                                                 HorizontalAlignment="Center"
-                                                                VerticalAlignment="Center">
-                                                        <Viewbox Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                            <Canvas Width="24" Height="24">
-                                                                <Path Data="{StaticResource SyncIconGeometry}"
-                                                                      Stroke="{StaticResource PrimaryDarkBrush}"
-                                                                      StrokeThickness="1.8"
-                                                                      StrokeLineJoin="Round"
-                                                                      StrokeStartLineCap="Round"
-                                                                      StrokeEndLineCap="Round"
-                                                                      Fill="Transparent"/>
-                                                            </Canvas>
-                                                        </Viewbox>
+                                                                VerticalAlignment="Center"
+                                                                Cursor="Hand"
+                                                                ToolTip="Click to reset sync offset to 0 ms"
+                                                                Tag="{Binding}"
+                                                                MouseLeftButtonDown="ResetSync_Click">
                                                         <TextBlock Text="{Binding SyncLabel}"
-                                                                   FontSize="12.5"
-                                                                   FontWeight="Medium"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold"
+                                                                   Typography.NumeralAlignment="Tabular"
                                                                    Foreground="{StaticResource TextPrimaryBrush}"
                                                                    VerticalAlignment="Center"/>
                                                     </StackPanel>
 
-                                                    <Button Grid.Column="2"
+                                                    <Button Grid.Column="3"
+                                                            Width="34"
+                                                            Height="34"
                                                             Style="{StaticResource SmallCircleIconButtonStyle}"
-                                                            ToolTip="Increase sync delay"
+                                                            ToolTip="Delay by 10 ms"
                                                             Tag="{Binding}"
                                                             Click="IncreaseSync_Click">
-                                                        <Viewbox Width="12" Height="12">
-                                                            <Canvas Width="24" Height="24">
-                                                                <Path Data="M12,5 V19 M5,12 H19"
-                                                                      Stroke="{StaticResource PrimaryDarkBrush}"
-                                                                      StrokeThickness="2.2"
-                                                                      StrokeStartLineCap="Round"
-                                                                      StrokeEndLineCap="Round"/>
-                                                            </Canvas>
-                                                        </Viewbox>
+                                                        <TextBlock Text="+10" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}"/>
+                                                    </Button>
+
+                                                    <Button Grid.Column="4"
+                                                            Width="36"
+                                                            Height="34"
+                                                            Margin="4,0,0,0"
+                                                            Style="{StaticResource SmallCircleIconButtonStyle}"
+                                                            ToolTip="Delay by 50 ms"
+                                                            Tag="{Binding}"
+                                                            Click="IncreaseSyncCoarse_Click">
+                                                        <TextBlock Text="+50" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}"/>
                                                     </Button>
                                                 </Grid>
                                             </Border>

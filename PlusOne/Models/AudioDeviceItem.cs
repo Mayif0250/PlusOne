@@ -39,6 +39,7 @@ public sealed class AudioDeviceItem : INotifyPropertyChanged
     public string Name { get; }
     public string ConnectionType { get; }
     public bool IsDefault { get; }
+    public string ConnectionSummary => IsDefault ? $"{ConnectionType} • Default" : ConnectionType;
 
     public bool IsConnected
     {
@@ -158,7 +159,7 @@ public sealed class AudioDeviceItem : INotifyPropertyChanged
         get => _syncOffsetMs;
         set
         {
-            int clamped = Math.Clamp(value, -500, 500);
+            int clamped = Math.Clamp(value, -1000, 1000);
             if (_syncOffsetMs == clamped) return;
             _syncOffsetMs = clamped;
             OnPropertyChanged();
@@ -167,8 +168,10 @@ public sealed class AudioDeviceItem : INotifyPropertyChanged
     }
 
     public string SyncLabel => _syncOffsetMs == 0
-        ? "Sync Control"
-        : $"Sync Control ({(_syncOffsetMs > 0 ? "+" : "")}{_syncOffsetMs} ms)";
+        ? "0 ms (Synced)"
+        : _syncOffsetMs < 0
+            ? $"{_syncOffsetMs} ms (Earlier)"
+            : $"+{_syncOffsetMs} ms (Later)";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

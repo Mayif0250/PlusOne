@@ -78,10 +78,15 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
                     continue;
                 }
 
-                TryAddSinkLocked(device);
+                TryAddSinkLocked(device, startImmediately: false);
             }
 
             RecalculateNormalizedDelaysLocked();
+            foreach (DeviceAudioSink sink in _sinks.Values)
+            {
+                sink.Clear();
+                sink.Start();
+            }
 
             _capture.DataAvailable += OnCaptureDataAvailable;
             _capture.RecordingStopped += OnCaptureRecordingStopped;
@@ -118,10 +123,15 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
 
             foreach (AudioDeviceItem device in targets)
             {
-                TryAddSinkLocked(device);
+                TryAddSinkLocked(device, startImmediately: false);
             }
 
             RecalculateNormalizedDelaysLocked();
+            foreach (DeviceAudioSink sink in _sinks.Values)
+            {
+                sink.Clear();
+                sink.Start();
+            }
             _isStreaming = true;
         }
 
@@ -212,8 +222,9 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
                 return;
             }
 
-            TryAddSinkLocked(device);
+            DeviceAudioSink? addedSink = TryAddSinkLocked(device, startImmediately: false);
             RecalculateNormalizedDelaysLocked();
+            addedSink?.Start();
         }
     }
 
@@ -261,17 +272,17 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
         {
             if (_sinks.TryGetValue(deviceId, out DeviceAudioSink? sink))
             {
-                sink.RequestedSyncOffsetMs = Math.Clamp(syncOffsetMs, -500, 500);
+                sink.RequestedSyncOffsetMs = Math.Clamp(syncOffsetMs, -1000, 1000);
                 RecalculateNormalizedDelaysLocked();
             }
         }
     }
 
-    private void TryAddSinkLocked(AudioDeviceItem device)
+    private DeviceAudioSink? TryAddSinkLocked(AudioDeviceItem device, bool startImmediately = true)
     {
         if (_enumerator is null || _captureFormat is null)
         {
-            return;
+            return null;
         }
 
         try
@@ -280,7 +291,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
             if (mmDevice.State != DeviceState.Active)
             {
                 mmDevice.Dispose();
-                return;
+                return null;
             }
 
             var sink = new DeviceAudioSink(device, mmDevice, _captureFormat, BufferLatencyMs);
@@ -293,11 +304,16 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
             };
 
             _sinks[device.DeviceId] = sink;
-            sink.Start();
+            if (startImmediately)
+            {
+                sink.Start();
+            }
+            return sink;
         }
         catch (Exception ex)
         {
             EngineError?.Invoke(this, $"Could not start audio output on {device.Name}: {ex.Message}");
+            return null;
         }
     }
 
@@ -461,7 +477,9 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
             _mmDevice = mmDevice;
             RequestedSyncOffsetMs = model.SyncOffsetMs;
 
-            _buffer = new BufferedWaveProvider(captureFormat, TimeSpan.FromMilliseconds(1500))
+            int clampedLatency = Math.Clamp(latencyMs, 20, 250);
+
+            _buffer = new BufferedWaveProvider(captureFormat, TimeSpan.FromMilliseconds(1200))
             {
                 DiscardOnBufferOverflow = true,
                 ReadFully = true
@@ -481,7 +499,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
                 pipeline = new WdlResamplingSampleProvider(pipeline, targetSampleRate);
             }
 
-            _delayProvider = new DelaySampleProvider(pipeline, initialDelayMs: 0);
+            _delayProvider = new DelaySampleProvider(pipeline, initialDelayMs: 0, maxDelayMs: 2200);
             _volumeProvider = new VolumeSampleProvider(_delayProvider)
             {
                 Volume = (float)(Math.Clamp(model.EffectiveVolume, 0, 100) / 100.0)
@@ -491,7 +509,7 @@ public sealed class AudioSyncEngine : IAudioSyncEngine
                 .WithDevice(mmDevice)
                 .WithSharedMode()
                 .WithEventSync()
-                .WithLatency(Math.Clamp(latencyMs, 20, 250))
+                .WithLatency(clampedLatency)
                 .WithMmcssThreadPriority("Pro Audio")
                 .Build();
             _output.Init(_volumeProvider.ToWaveProvider());

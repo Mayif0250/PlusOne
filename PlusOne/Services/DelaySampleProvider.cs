@@ -23,13 +23,13 @@ public sealed class DelaySampleProvider : ISampleProvider
 
     public int DelayMs { get; private set; }
 
-    public DelaySampleProvider(ISampleProvider source, int initialDelayMs = 0, int maxDelayMs = 1200)
+    public DelaySampleProvider(ISampleProvider source, int initialDelayMs = 0, int maxDelayMs = 2200)
     {
         _source = source ?? throw new ArgumentNullException(nameof(source));
         int channels = Math.Max(1, source.WaveFormat.Channels);
         int sampleRate = Math.Max(8000, source.WaveFormat.SampleRate);
 
-        _maxDelaySamples = (int)((long)sampleRate * channels * Math.Clamp(maxDelayMs, 100, 3000) / 1000L);
+        _maxDelaySamples = (int)((long)sampleRate * channels * Math.Clamp(maxDelayMs, 100, 4000) / 1000L);
         // Allocate enough ring capacity for max delay + typical read chunk size.
         int bufferSize = _maxDelaySamples + sampleRate * channels;
         _ringBuffer = new float[bufferSize];

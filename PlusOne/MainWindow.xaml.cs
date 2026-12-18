@@ -33,9 +33,8 @@ public partial class MainWindow : Window
     private const double IslandCollapsedHeight = 38;
     private const double IslandExpandedHeight = 46;
 
-    private readonly TextBlock[] _deviceNameLabels;
-    private readonly AudioDeviceItem?[] _pairedSlots = new AudioDeviceItem?[4];
     private readonly ObservableCollection<AudioDeviceItem> _managedDevices = [];
+    private readonly HashSet<string> _excludedDeviceIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _islandCollapseTimer;
     private readonly IAudioDeviceService _audioDeviceService;
     private readonly IAudioSyncEngine _audioSyncEngine;
@@ -86,7 +85,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ApplyScreenSizing();
-        _deviceNameLabels = [DeviceName0, DeviceName1, DeviceName2, DeviceName3];
+        HomeDevicesItemsControl.ItemsSource = _managedDevices;
         DeviceCardsItemsControl.ItemsSource = _managedDevices;
         HudDeviceItemsControl.ItemsSource = _managedDevices;
 
@@ -653,6 +652,8 @@ public partial class MainWindow : Window
 
         if (autoPopulateManaged)
         {
+            _excludedDeviceIds.Clear();
+
             for (int i = _managedDevices.Count - 1; i >= 0; i--)
             {
                 RemoveManagedDeviceAt(i);
@@ -661,18 +662,15 @@ public partial class MainWindow : Window
             foreach (AudioDeviceItem device in _availableDevices)
             {
                 AddManagedDevice(device);
-            }
-
-            // Pre-fill up to 2 slots if real devices are already active on startup.
-            int autoSlotCount = Math.Min(2, _availableDevices.Count);
-            for (int i = 0; i < autoSlotCount; i++)
-            {
-                AssignDeviceToSlot(i, _availableDevices[i]);
+                if (_audioSyncEngine.IsStreaming)
+                {
+                    _audioSyncEngine.AddDevice(device);
+                }
             }
         }
         else
         {
-            // Remove disconnected devices from managed list & home slots, and append newly connected ones.
+            // Remove devices that disconnected in Windows, while respecting user-removed exclusions.
             for (int i = _managedDevices.Count - 1; i >= 0; i--)
             {
                 if (!availableById.ContainsKey(_managedDevices[i].DeviceId))
@@ -683,86 +681,42 @@ public partial class MainWindow : Window
 
             foreach (AudioDeviceItem device in _availableDevices)
             {
-                if (!_managedDevices.Any(m => string.Equals(m.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase)))
+                if (!_excludedDeviceIds.Contains(device.DeviceId) &&
+                    !_managedDevices.Any(m => string.Equals(m.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase)))
                 {
                     AddManagedDevice(device);
+                    if (_audioSyncEngine.IsStreaming)
+                    {
+                        _audioSyncEngine.AddDevice(device);
+                    }
                 }
             }
+        }
 
-            for (int i = 0; i < _pairedSlots.Length; i++)
-            {
-                AudioDeviceItem? slotDevice = _pairedSlots[i];
-                if (slotDevice is not null && !availableById.ContainsKey(slotDevice.DeviceId))
-                {
-                    ClearSlot(i);
-                }
-            }
+        UpdateConnectedDevicesSummary();
+    }
+
+    private void UpdateConnectedDevicesSummary()
+    {
+        int activeCount = _managedDevices.Count;
+        if (HomeConnectedCountText is not null)
+        {
+            HomeConnectedCountText.Text = activeCount == 1 ? "1 active" : $"{activeCount} active";
+        }
+        if (HomeNoDevicesPrompt is not null)
+        {
+            HomeNoDevicesPrompt.Visibility = activeCount == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         UpdateIslandStatus();
     }
 
-    private void AssignDeviceToSlot(int slotIndex, AudioDeviceItem device)
-    {
-        // Ensure the same device isn't duplicated across two Home slots.
-        for (int i = 0; i < _pairedSlots.Length; i++)
-        {
-            if (i != slotIndex && _pairedSlots[i] is { } existing &&
-                string.Equals(existing.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase))
-            {
-                ClearSlot(i);
-            }
-        }
-
-        AudioDeviceItem managedInstance = EnsureManagedDevice(device);
-        _pairedSlots[slotIndex] = managedInstance;
-
-        TextBlock label = _deviceNameLabels[slotIndex];
-        label.Text = managedInstance.Name;
-        label.Foreground = (Brush)FindResource("TextPrimaryBrush");
-        label.FontWeight = FontWeights.SemiBold;
-
-        if (_audioSyncEngine.IsStreaming)
-        {
-            _audioSyncEngine.AddDevice(managedInstance);
-        }
-    }
-
-    private void ClearSlot(int slotIndex)
-    {
-        AudioDeviceItem? previous = _pairedSlots[slotIndex];
-        _pairedSlots[slotIndex] = null;
-        TextBlock label = _deviceNameLabels[slotIndex];
-        label.Text = "Name";
-        label.Foreground = (Brush)FindResource("TextSlotMutedBrush");
-        label.FontWeight = FontWeights.Normal;
-
-        if (previous is not null && _audioSyncEngine.IsStreaming)
-        {
-            _audioSyncEngine.RemoveDevice(previous.DeviceId);
-        }
-    }
-
-    private AudioDeviceItem EnsureManagedDevice(AudioDeviceItem device)
-    {
-        AudioDeviceItem? existing = _managedDevices.FirstOrDefault(
-            m => string.Equals(m.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase));
-
-        if (existing is not null)
-        {
-            return existing;
-        }
-
-        AddManagedDevice(device);
-        return device;
-    }
-
     private void UpdateIslandStatus()
     {
-        int connectedCount = _pairedSlots.Count(slot => slot is not null);
+        int connectedCount = _managedDevices.Count;
         IslandStatusText.Text = _audioSyncEngine.IsStreaming
-            ? $"{connectedCount} paired • Live"
-            : $"{connectedCount} paired";
+            ? $"{connectedCount} active • Live"
+            : $"{connectedCount} active";
         PulseDynamicIslandNotice();
     }
 
@@ -1000,7 +954,7 @@ public partial class MainWindow : Window
 
         var builtInItem = new MenuItem
         {
-            Header = "PlusOne Cinema Player  (Multi-Headset Direct Sync)",
+            Header = "PlusOne Built-in Player  (Recommended • Max Sync)",
             IsChecked = _appSettings.UseBuiltInPlayer
         };
         builtInItem.Click += (_, _) => SetPlaybackMode(useBuiltIn: true);
@@ -1008,7 +962,7 @@ public partial class MainWindow : Window
 
         var externalItem = new MenuItem
         {
-            Header = "External System Player  (OS Default / VLC Loopback)",
+            Header = "External System Player  (Loopback • Lower Sync Precision)",
             IsChecked = !_appSettings.UseBuiltInPlayer
         };
         externalItem.Click += (_, _) => SetPlaybackMode(useBuiltIn: false);
@@ -1096,8 +1050,30 @@ public partial class MainWindow : Window
 
     private void SetPlaybackMode(bool useBuiltIn)
     {
+        if (!useBuiltIn && _appSettings.UseBuiltInPlayer)
+        {
+            MessageBoxResult choice = MessageBox.Show(
+                this,
+                "For the tightest multi-device audio synchronization (especially when pairing Bluetooth earbuds with wired or system speakers), PlusOne strongly recommends using the Built-in Player.\n\nExternal system players use Windows loopback capture, which adds extra latency and cannot delay your default system speakers.\n\nSwitch to External Player anyway?",
+                "PlusOne — Playback Sync Recommendation",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+
+            if (choice != MessageBoxResult.Yes)
+            {
+                SyncPlaybackModeSelectors(_appSettings.UseBuiltInPlayer);
+                return;
+            }
+        }
+
         _appSettings.UseBuiltInPlayer = useBuiltIn;
         _settingsService.Save(_appSettings);
+        SyncPlaybackModeSelectors(useBuiltIn);
+    }
+
+    private void SyncPlaybackModeSelectors(bool useBuiltIn)
+    {
         UpdatePlaybackTargetUi();
 
         _isLoadingSettingsUi = true;
@@ -1516,21 +1492,12 @@ public partial class MainWindow : Window
 
     private List<AudioDeviceItem> GetPlayerTargetDevices()
     {
-        if (_pairedSlots is null || _managedDevices is null || _audioDeviceService is null)
+        if (_managedDevices is null || _audioDeviceService is null)
         {
             return new List<AudioDeviceItem>();
         }
 
-        List<AudioDeviceItem> targets = _pairedSlots
-            .Where(s => s is not null)
-            .Cast<AudioDeviceItem>()
-            .ToList();
-
-        if (targets.Count == 0)
-        {
-            targets = _managedDevices.ToList();
-        }
-
+        List<AudioDeviceItem> targets = _managedDevices.ToList();
         if (targets.Count == 0 && _audioDeviceService.GetDefaultOutputDevice() is { } fallbackDefault)
         {
             targets.Add(fallbackDefault);
@@ -2256,15 +2223,7 @@ public partial class MainWindow : Window
 
     private async Task StartSharingAsync(bool silentIfSingleDefault)
     {
-        List<AudioDeviceItem> targets = _pairedSlots
-            .Where(s => s is not null)
-            .Cast<AudioDeviceItem>()
-            .ToList();
-
-        if (targets.Count == 0)
-        {
-            targets = _managedDevices.ToList();
-        }
+        List<AudioDeviceItem> targets = _managedDevices.ToList();
 
         string? preferredCaptureId = string.IsNullOrWhiteSpace(_appSettings.LoopbackDeviceId)
             ? null
@@ -2304,66 +2263,62 @@ public partial class MainWindow : Window
         OpenToggleableContextMenu(MoreOptionsButton.ContextMenu, MoreOptionsButton, PlacementMode.Bottom);
     }
 
-    private void DeviceSlotButton_Click(object sender, RoutedEventArgs e)
+    private void AddHomeDeviceButton_Click(object sender, RoutedEventArgs e)
+        => ShowAddDevicesMenu(AddHomeDeviceButton);
+
+    private void ManageDevicesButton_Click(object sender, RoutedEventArgs e)
+        => ShowAddDevicesMenu(ManageDevicesButton);
+
+    private void ShowAddDevicesMenu(FrameworkElement placementTarget)
     {
-        if (sender is not Button slotButton || slotButton.Tag is not string tagText || !int.TryParse(tagText, out int slotIndex))
-        {
-            return;
-        }
-
-        if (slotIndex < 0 || slotIndex >= _deviceNameLabels.Length)
-        {
-            return;
-        }
-
         _availableDevices = _audioDeviceService.GetOutputDevices();
-        var pickerMenu = new ContextMenu();
+        var menu = new ContextMenu();
 
-        foreach (AudioDeviceItem device in _availableDevices)
+        var excludedOrMissingDevices = _availableDevices
+            .Where(d => !_managedDevices.Any(m => string.Equals(m.DeviceId, d.DeviceId, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
+        if (excludedOrMissingDevices.Count > 0)
         {
-            bool isCurrentSlot = _pairedSlots[slotIndex] is { } current &&
-                                 string.Equals(current.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase);
-
-            var item = new MenuItem
+            foreach (AudioDeviceItem device in excludedOrMissingDevices)
             {
-                Header = $"{device.Name}  •  {device.ConnectionType}",
-                IsChecked = isCurrentSlot
-            };
-            item.Click += (_, _) =>
-            {
-                AssignDeviceToSlot(slotIndex, device);
-                UpdateIslandStatus();
-            };
-            pickerMenu.Items.Add(item);
+                var addItem = new MenuItem
+                {
+                    Header = $"Add {device.Name}  •  {device.ConnectionSummary}"
+                };
+                addItem.Click += (_, _) =>
+                {
+                    _excludedDeviceIds.Remove(device.DeviceId);
+                    AddManagedDevice(device);
+                    if (_audioSyncEngine.IsStreaming)
+                    {
+                        _audioSyncEngine.AddDevice(device);
+                    }
+                    UpdateConnectedDevicesSummary();
+                };
+                menu.Items.Add(addItem);
+            }
+            menu.Items.Add(new Separator());
         }
-
-        if (_availableDevices.Count == 0)
+        else
         {
-            pickerMenu.Items.Add(new MenuItem
+            menu.Items.Add(new MenuItem
             {
-                Header = "No active audio output devices found",
+                Header = "All connected devices are already active",
                 IsEnabled = false
             });
+            menu.Items.Add(new Separator());
         }
 
-        if (_pairedSlots[slotIndex] is not null)
-        {
-            pickerMenu.Items.Add(new Separator());
-            var disconnectItem = new MenuItem { Header = "Disconnect Slot" };
-            disconnectItem.Click += (_, _) =>
-            {
-                ClearSlot(slotIndex);
-                UpdateIslandStatus();
-            };
-            pickerMenu.Items.Add(disconnectItem);
-        }
+        var rescanItem = new MenuItem { Header = "Rescan Windows Audio Devices" };
+        rescanItem.Click += (_, _) => RefreshAudioDevices(autoPopulateManaged: false);
+        menu.Items.Add(rescanItem);
 
-        pickerMenu.Items.Add(new Separator());
-        var btSettingsItem = new MenuItem { Header = "Open Windows Bluetooth Settings..." };
-        btSettingsItem.Click += (_, _) => AudioDeviceService.OpenWindowsBluetoothSettings();
-        pickerMenu.Items.Add(btSettingsItem);
+        var btItem = new MenuItem { Header = "Open Windows Bluetooth Settings..." };
+        btItem.Click += (_, _) => AudioDeviceService.OpenWindowsBluetoothSettings();
+        menu.Items.Add(btItem);
 
-        OpenToggleableContextMenu(pickerMenu, slotButton, PlacementMode.Bottom);
+        OpenToggleableContextMenu(menu, placementTarget, PlacementMode.Bottom);
     }
 
     private void ScanDevicesMenuItem_Click(object sender, RoutedEventArgs e)
@@ -2386,77 +2341,52 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ClearDevicesMenuItem_Click(object sender, RoutedEventArgs e)
+    private void RestoreAllDevicesMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        for (int i = 0; i < _pairedSlots.Length; i++)
-        {
-            ClearSlot(i);
-        }
-
-        UpdateIslandStatus();
+        RefreshAudioDevices(autoPopulateManaged: true);
     }
 
-    private void ManageDevicesButton_Click(object sender, RoutedEventArgs e)
+    private async void ClearDevicesMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        _availableDevices = _audioDeviceService.GetOutputDevices();
-        var menu = new ContextMenu();
-
-        var hiddenDevices = _availableDevices
-            .Where(d => !_managedDevices.Any(m => string.Equals(m.DeviceId, d.DeviceId, StringComparison.OrdinalIgnoreCase)))
-            .ToList();
-
-        if (hiddenDevices.Count > 0)
+        for (int i = _managedDevices.Count - 1; i >= 0; i--)
         {
-            foreach (AudioDeviceItem device in hiddenDevices)
+            string id = _managedDevices[i].DeviceId;
+            if (!string.IsNullOrWhiteSpace(id))
             {
-                var addItem = new MenuItem
-                {
-                    Header = $"Add {device.Name}  •  {device.ConnectionType}"
-                };
-                addItem.Click += (_, _) =>
-                {
-                    AddManagedDevice(device);
-                    if (_audioSyncEngine.IsStreaming)
-                    {
-                        _audioSyncEngine.AddDevice(device);
-                    }
-                };
-                menu.Items.Add(addItem);
+                _excludedDeviceIds.Add(id);
             }
-            menu.Items.Add(new Separator());
+            RemoveManagedDeviceAt(i);
         }
 
-        var rescanItem = new MenuItem { Header = "Rescan Windows Audio Devices" };
-        rescanItem.Click += (_, _) => RefreshAudioDevices(autoPopulateManaged: false);
-        menu.Items.Add(rescanItem);
+        if (_audioSyncEngine.IsStreaming && !_audioSyncEngine.IsDirectPcmMode)
+        {
+            await _audioSyncEngine.StopAsync();
+        }
 
-        var btItem = new MenuItem { Header = "Open Windows Bluetooth Settings..." };
-        btItem.Click += (_, _) => AudioDeviceService.OpenWindowsBluetoothSettings();
-        menu.Items.Add(btItem);
-
-        OpenToggleableContextMenu(menu, ManageDevicesButton, PlacementMode.Bottom);
+        UpdateConnectedDevicesSummary();
     }
 
-    private void RemoveDeviceCard_Click(object sender, RoutedEventArgs e)
+    private async void RemoveDeviceCard_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: AudioDeviceItem device })
         {
+            if (!string.IsNullOrWhiteSpace(device.DeviceId))
+            {
+                _excludedDeviceIds.Add(device.DeviceId);
+            }
+
             int index = _managedDevices.IndexOf(device);
             if (index >= 0)
             {
                 RemoveManagedDeviceAt(index);
             }
 
-            for (int i = 0; i < _pairedSlots.Length; i++)
+            if (_managedDevices.Count == 0 && _audioSyncEngine.IsStreaming && !_audioSyncEngine.IsDirectPcmMode)
             {
-                if (_pairedSlots[i] is { } slot &&
-                    string.Equals(slot.DeviceId, device.DeviceId, StringComparison.OrdinalIgnoreCase))
-                {
-                    ClearSlot(i);
-                }
+                await _audioSyncEngine.StopAsync();
             }
 
-            UpdateIslandStatus();
+            UpdateConnectedDevicesSummary();
         }
     }
 
@@ -2468,19 +2398,31 @@ public partial class MainWindow : Window
         }
     }
 
+    private void DecreaseSyncCoarse_Click(object sender, RoutedEventArgs e)
+        => AdjustDeviceSync(sender, -50);
+
     private void DecreaseSync_Click(object sender, RoutedEventArgs e)
+        => AdjustDeviceSync(sender, (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -50 : -10);
+
+    private void IncreaseSync_Click(object sender, RoutedEventArgs e)
+        => AdjustDeviceSync(sender, (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 50 : 10);
+
+    private void IncreaseSyncCoarse_Click(object sender, RoutedEventArgs e)
+        => AdjustDeviceSync(sender, 50);
+
+    private void ResetSync_Click(object sender, MouseButtonEventArgs e)
     {
-        if (sender is Button { Tag: AudioDeviceItem device })
+        if (sender is FrameworkElement { Tag: AudioDeviceItem device })
         {
-            device.SyncOffsetMs -= 10;
+            device.SyncOffsetMs = 0;
         }
     }
 
-    private void IncreaseSync_Click(object sender, RoutedEventArgs e)
+    private static void AdjustDeviceSync(object sender, int deltaMs)
     {
-        if (sender is Button { Tag: AudioDeviceItem device })
+        if (sender is FrameworkElement { Tag: AudioDeviceItem device })
         {
-            device.SyncOffsetMs += 10;
+            device.SyncOffsetMs += deltaMs;
         }
     }
 
@@ -2613,9 +2555,7 @@ public partial class MainWindow : Window
         }
 
         bool useBuiltIn = (item.Tag as string) != "External";
-        _appSettings.UseBuiltInPlayer = useBuiltIn;
-        _settingsService.Save(_appSettings);
-        UpdatePlaybackTargetUi();
+        SetPlaybackMode(useBuiltIn);
     }
 
     private void UpdateSavedProfilesSummary()
