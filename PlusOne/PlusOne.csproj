@@ -13,7 +13,60 @@
     <Authors>Mayif Shaik</Authors>
     <Description>Synchronized multi-headset audio sharing and cinema video player for Windows.</Description>
     <PublishTrimmed>false</PublishTrimmed>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
+    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Exclude unused LibVLC win-x64 plugins (keeping libamem_plugin.dll for direct PCM audio callbacks) -->
+    <VlcWindowsX64ExcludeFiles Include="plugins\access_output\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\stream_out\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\visualization\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\services_discovery\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\mux\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\stream_extractor\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\lua\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="lua\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="hrtfs\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\keystore\%2A%2A" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libaccess_srt_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\librist_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libdcp_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\liblibbluray_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libbluray-j2se-1.4.1.jar" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libbluray-awt-j2se-1.4.1.jar" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libsftp_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libcdda_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\librtp_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libdtv_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\liblive555_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libdvdnav_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libdvdread_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libnfs_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libsmb_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libftp_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libhttp_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libhttps_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libdshow_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libscreen_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libsatip_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libaccess_mms_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libaccess_realrtsp_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libvdr_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\access\libvcd_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\misc\libgnutls_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\demux\libadaptive_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\demux\libgme_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\demux\libmod_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\codec\libzvbi_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\codec\libx26410b_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\codec\libaom_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\spu\libremoteosd_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\video_output\libcaca_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\audio_filter\libspatialaudio_plugin.dll" />
+    <VlcWindowsX64ExcludeFiles Include="plugins\meta_engine\libtaglib_plugin.dll" />
+  </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
