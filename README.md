@@ -10,7 +10,7 @@ PlusOne aims to solve this by allowing multiple people to listen to the same med
 
 ---
 
-## Features (v1.0.0 Portable)
+## Features (v1.0.1 Portable)
 
 - **Built-in PlusOne Cinema Player (`LibVLCSharp` Direct PCM)** — Watch local `.mp4`, `.mkv`, `.avi`, `.mov`, `.webm`, `.wmv`, `.m4v`, and `.flv` videos directly inside PlusOne while routing synced audio straight to every connected headset or speaker.
 - **Per-Device Sync & Volume Calibration** — Independently tune volume, smart mute, and millisecond delay offsets (`-500 ms` to `+500 ms` in `10 ms` steps) per device to compensate for Bluetooth latency alongside wired earphones.
@@ -29,7 +29,7 @@ PlusOne aims to solve this by allowing multiple people to listen to the same med
 
 ## Quick Start (Portable ZIP Release)
 
-1. Download and extract `PlusOne-v1.0.0-win-x64.zip` anywhere on Windows (x64). No `.NET` runtime installation is required.
+1. Download and extract `PlusOne-v1.0.1-win-x64.zip` anywhere on Windows (x64). No `.NET` runtime installation is required.
 2. Pair/connect your Bluetooth or wired earphones/speakers in Windows and assign them to slots on **Home** or manage them in **Device Manager**.
 3. Drop a video file or folder onto **Home** (or use **Open File** / **Browse Folder**) and click any video to start watching together in sync.
 
@@ -37,4 +37,4 @@ PlusOne aims to solve this by allowing multiple people to listen to the same med
 
 - **Requirements**: Windows 10/11 (x64) and `.NET 10 SDK`
 - Run `dotnet build PlusOne` or publish self-contained:
-  `dotnet publish PlusOne\PlusOne.csproj -c Release -r win-x64 --self-contained true -o Releases\PlusOne-v1.0.0-win-x64`
+  `dotnet publish PlusOne\PlusOne.csproj -c Release -r win-x64 --self-contained true -o Releases\PlusOne-v1.0.1-win-x64`
